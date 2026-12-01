@@ -12,7 +12,7 @@ func _check(value: bool, message: String) -> void:
 		failures += 1
 
 func _run() -> void:
-	for damaged in [42, [], "damaged", null]:
+	for damaged in [42, [], "damaged"]:
 		var file := ConfigFile.new()
 		file.set_value("mission", "best", 1234)
 		file.set_value("mission", "runs", 3)

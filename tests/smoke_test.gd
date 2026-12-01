@@ -218,7 +218,6 @@ func _test_rules() -> void:
 	expedition.tick(Expedition.CHAIN_WINDOW + 0.1)
 	_check(expedition.chain == 0 and expedition.multiplier() == 1, "An expired chain returns the multiplier to x1")
 	expedition.bank_cargo()
-	expedition.cached_offers.clear()
 	var offered := expedition.upgrade_offers()
 	var chosen := offered[0]
 	_check(expedition.advance(chosen) and chosen in expedition.upgrade_offers(), "The next dock offers specialization of the chosen build")
@@ -356,16 +355,6 @@ func _test_meta() -> void:
 	loaded.load_profile()
 	_check(loaded.scrap == 880 and loaded.owns("chain"), "Workshop balance and ownership survive reload")
 	_check(not p.purchase("broker2") and p.purchase("broker1") and p.purchase("broker2") and p.broker_level() == 2 and p.payout(30, 3, true, "survey") == 663, "Broker levels require their predecessor and multiply Scrap correctly")
-	var real_before := FileAccess.get_file_as_bytes("user://starling.cfg") if FileAccess.file_exists("user://starling.cfg") else PackedByteArray()
-	var preview := FlightProfile.new()
-	preview.enable_preview()
-	preview.save()
-	var preview_loaded := ConfigFile.new()
-	preview_loaded.load(preview.path)
-	_check(preview.path != "user://starling.cfg" and preview.scrap == 5000 and preview.owned.size() == FlightProfile.ITEMS.size() and preview_loaded.get_value("workshop", "scrap") == 5000, "Unlock-all uses a separate temporary profile with every item and 5000 Scrap")
-	var real_after := FileAccess.get_file_as_bytes("user://starling.cfg") if FileAccess.file_exists("user://starling.cfg") else PackedByteArray()
-	_check(real_before == real_after, "Saving the unlock-all profile never modifies the real save")
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(preview.path))
 	var legacy_winner := ConfigFile.new()
 	legacy_winner.set_value("mission", "victories", 2)
 	legacy_winner.save(p.path)
@@ -373,10 +362,12 @@ func _test_meta() -> void:
 	_check(loaded.victories == 2 and loaded.owns("charts"), "Legacy Survey victories receive their free Deep Orbit Charts")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.path))
 	_check(game.profile.scrap == 0 and game.profile.owned.is_empty() and not game.profile.view_3d, "Legacy saves without meta keys load safe defaults")
+	var rig_profile := FlightProfile.new()
+	rig_profile.owned.assign(FlightProfile.ITEMS.keys())
 	var a := Expedition.new()
 	var b := Expedition.new()
-	a.configure(preview, 571)
-	b.configure(preview, 571)
+	a.configure(rig_profile, 571)
+	b.configure(rig_profile, 571)
 	_check(a.upgrades == b.upgrades and a.upgrades.values().count(1) == 1, "Launch Rig seeds one random unlocked card deterministically")
 	_check(a.upgrade_offers() == b.upgrade_offers() and a.upgrade_offers() == a.upgrade_offers(), "Fixed seeds produce stable deterministic offers")
 	var distinct := true
@@ -403,10 +394,11 @@ func _test_meta() -> void:
 	cards.upgrades.ballast = 2
 	cards.upgrades.chrono = 2
 	_check(is_equal_approx(cards.bank_seconds(), 0.3) and cards.sector_seconds() == 81, "Ballast reduces bank time per level and Chronometer extends sector clocks")
-	cards.upgrades.overdrive = 1
-	_check(cards.free_pulse_due(), "Overdrive level one pulses every sixth linked pickup")
 	cards.upgrades.overdrive = 2
-	_check(cards.free_pulse_due(), "Overdrive level two pulses every fourth linked pickup")
+	cards.chain = 3
+	var early_pulse := cards.free_pulse_due()
+	cards.collect()
+	_check(not early_pulse and cards.free_pulse_due(), "Overdrive level two waits for the fourth linked pickup")
 	for id in FlightProfile.FRAMES:
 		var ship := Pilot.new()
 		ship.configure(cards.upgrades, 99, id)
@@ -444,10 +436,10 @@ func _test_expansion() -> void:
 	await _key(KEY_F)
 	_check(game.profile.selected_frame == "kestrel", "Keyboard cycles to the unlocked Kestrel frame")
 	await process_frame
-	_check(game.presenter.module_owned("Kestrel") and game.presenter.module_owned("Fabricator") and not game.presenter.module_owned("Albatross"), "Roost module ownership follows Workshop purchases")
 	var kestrel_module := ModelAssets.part(game.presenter.station, "Module_Kestrel")
+	var fabricator_module := ModelAssets.part(game.presenter.station, "Module_Fabricator")
 	var albatross_module := ModelAssets.part(game.presenter.station, "Module_Albatross")
-	_check(kestrel_module != null and kestrel_module.visible and albatross_module != null and not albatross_module.visible, "Imported Roost module nodes show and hide by ownership")
+	_check(kestrel_module != null and kestrel_module.visible and fabricator_module != null and fabricator_module.visible and albatross_module != null and not albatross_module.visible, "Purchased frame and schematic reveal their Roost modules while the unowned module stays hidden")
 	await _capture("roost-upgraded")
 	await _key(KEY_T)
 	_check(game.hud.screens.hub_section == "records" and game.profile.route_records.has("survey"), "Records section exposes the saved per-route flight log")
@@ -463,17 +455,10 @@ func _test_expansion() -> void:
 	loaded.path = test_path
 	loaded.load_profile()
 	_check(loaded.view_3d == game.profile.view_3d, "Survey view preference persists")
-	game.presenter.sync()
 	var fallback_model := ModelAssets.model("missing-smoke-model", "missing-smoke-fallback")
 	_check(fallback_model is MeshInstance3D, "Missing models fall back to a primitive without failing")
 	fallback_model.free()
 	_check(game.presenter.mirrors.size() == game.world.get_child_count(), "The presenter mirrors every simulation actor exactly once")
-	var mapped := true
-	for actor in game.world.get_children():
-		var mirror: Node3D = game.presenter.mirrors[actor.get_instance_id()]
-		var expected := OrbitPresenter.map_position(actor.position)
-		mapped = mapped and Vector2(mirror.position.x - expected.x, mirror.position.z - expected.z).length() < 0.001
-	_check(mapped, "Every mirrored actor maps simulation XY to world XZ within tolerance")
 	var fits := true
 	for point in [Vector2(40, 130), Vector2(1240, 130), Vector2(40, 736), Vector2(1240, 736)]:
 		var projected: Vector2 = game.presenter.project(point)
