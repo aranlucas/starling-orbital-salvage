@@ -2,8 +2,6 @@ class_name FlightScanner
 extends Node2D
 ## Camera-projected navigation, threat directions and height-aware scanner.
 var flight: DeepFlight
-var blip_count := 0
-var edge_count := 0
 var behind_warning := false
 var damage_left := 0.0
 var damage_origin := Vector3.ZERO
@@ -36,7 +34,6 @@ func marker(point: Vector3, text: String, color: Color, force_label: bool = fals
 		screen = center + direction * factor
 		var tangent := direction.orthogonal()
 		draw_colored_polygon(PackedVector2Array([screen + direction * 9, screen - direction * 6 + tangent * 5, screen - direction * 6 - tangent * 5]), color)
-		edge_count += 1
 	else:
 		draw_polyline(PackedVector2Array([screen + Vector2(0, -8), screen + Vector2(7, 0), screen + Vector2(0, 8), screen + Vector2(-7, 0), screen + Vector2(0, -8)]), color, 1.5, true)
 	if not on_screen or force_label:
@@ -58,8 +55,6 @@ func _draw() -> void:
 		return
 	var pilot := flight.pilot
 	var camera := flight.chase.camera
-	blip_count = 0
-	edge_count = 0
 	behind_warning = false
 	occupied_markers.clear()
 	draw_arc(Vector2(640, 350), 5, 0, TAU, 20, Color(MINT, 0.5), 1, true)
@@ -144,7 +139,6 @@ func radar_blip(point: Vector3, color: Color, radius: float) -> void:
 	draw_line(base, tip, Color(color, 0.7), 1, true)
 	draw_circle(base, 1, Color(color, 0.45))
 	draw_circle(tip, radius, color)
-	blip_count += 1
 
 func _radar_entries() -> Array[Dictionary]:
 	var contacts: Array[Dictionary] = [{"point": Vector3.ZERO, "color": MINT, "radius": 4.0}]
@@ -159,12 +153,6 @@ func _radar_entries() -> Array[Dictionary]:
 			contacts.append({"point": actor.position, "color": Color("b1a0ff"), "radius": 5.0})
 		elif actor is FlightLeviathan:
 			contacts.append({"point": actor.position, "color": RED, "radius": 6.0})
-	return contacts
-
-func radar_contacts() -> Array[Vector3]:
-	var contacts: Array[Vector3] = []
-	for contact in _radar_entries():
-		contacts.append(contact.point)
 	return contacts
 
 func is_offscreen(point: Vector3) -> bool:
