@@ -170,7 +170,8 @@ func _run() -> void:
 	await create_timer(0.15).timeout
 	_check(game.dock_progress > 0 and game.run.cargo == 2, "3D docking takes time")
 	pilot.position = Vector3(20, 0, 0)
-	await _steps(2)
+	# Dock progress updates in the game's idle callback.
+	await create_timer(0).timeout
 	_check(game.dock_progress == 0, "Leaving the 10m dock resets banking")
 	await _dock()
 	_check(game.run.banked == 2 and game.run.cargo == 0, "Partial 3D deliveries bank correctly")
@@ -353,7 +354,7 @@ func _test_boss() -> void:
 		# Approach the dorsal vent from open space. Starting at vent height
 		# puts the pilot inside the hull, which repels it before the dash.
 		var approach := Vector3(0, 2, 1).normalized()
-		pilot.position = boss.vent_position(i) + approach * 10
+		pilot.position = boss.vent_position(i) + approach * 7
 		pilot.pitch = -asin(approach.y)
 		pilot.yaw = 0
 		pilot.steering = Vector2.ZERO
