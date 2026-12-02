@@ -1,7 +1,9 @@
 class_name DeepFlight
 extends Node3D
 ## Owns only Deep Orbit's world. Expedition and all menus remain shared.
-## Seat 0 is this machine's ship: camera, scanner and HUD follow it.
+## `pilot` is this machine's ship: camera, scanner and HUD follow it.
+## In co-op the host simulates the world; a crewmate's world is puppets it
+## streams, and their pickups and shatters are claims the host resolves.
 const SEATS := [Vector3(0, 3, 12), Vector3(8, 3, 12), Vector3(-8, 3, 12), Vector3(0, 9, 12)]
 var game: Node
 var actors: Node3D
@@ -18,6 +20,9 @@ var pulse_origin := Vector3.ZERO
 var pulse_left := 0.0
 var pulse_reach := 0.0
 var boss: FlightLeviathan
+var smooth := {} # Node3D → streamed position it glides toward
+var down := {} # Host: crew ships reported lost; stale packets cannot revive them.
+var next_id := 0
 func _ready() -> void:
 	FlightVisuals.environment(self)
 	actors = Node3D.new()
@@ -31,21 +36,32 @@ func build() -> void:
 			remove_child(child)
 			child.queue_free()
 	boss = null
+	smooth.clear()
+	down.clear()
+	next_id = 0
 	pilots.clear()
-	for seat in clampi(game.crew_size, 1, SEATS.size()):
+	var session: CrewSession = game.session
+	var crew: int = session.roster.size() if session.active() else clampi(game.crew_size, 1, SEATS.size())
+	for seat in crew:
 		var ship := FlightPilot.new()
-		ship.configure(game.run.upgrades, game.carried_hull, game.run.frame, game.run.plating)
-		ship.local_control = seat == 0
+		var entry: Dictionary = session.roster[seat] if session.active() else {"frame": game.run.frame, "plating": game.run.plating}
+		ship.configure(game.run.upgrades, game.carried_hull, entry.frame, entry.plating)
+		ship.name = "ship_%d" % seat
+		ship.local_control = seat == session.seat
+		ship.remote = session.active() and seat != session.seat
 		ship.reduced_motion = game.profile.reduced_motion
 		ship.invert_y = game.profile.invert_y
 		ship.position = SEATS[seat]
+		if entry.get("gone", false):
+			ship.health = 0
+			ship.visible = false
 		ship.damaged.connect(_on_damage.bind(ship))
 		ship.destroyed.connect(_on_destroyed.bind(ship))
 		ship.dashed.connect(_on_dashed.bind(ship))
 		ship.pulse_fired.connect(pulse.bind(ship))
 		actors.add_child(ship)
 		pilots.append(ship)
-	pilot = pilots[0]
+	pilot = pilots[session.seat]
 	chase = FlightCamera.new()
 	chase.pilot = pilot
 	add_child(chase)
@@ -74,6 +90,16 @@ func build() -> void:
 		ring.material_override.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		pulse_rings.append(ring)
 	pulse_ring = pulse_rings[0]
+	for ship in pilots:
+		for i in int(game.run.upgrades.wing):
+			var wing := FlightWing.new()
+			wing.pilot = ship
+			wing.phase = i * PI
+			actors.add_child(wing)
+			wing._physics_process(0)
+	if session.is_client():
+		_build_spires()
+		return
 	_build_features()
 	var sector: Dictionary = game.run.sector()
 	for i in int(sector.get("loose_cores", sector.quota)):
@@ -84,70 +110,78 @@ func build() -> void:
 		rock.radius = game.rng.randf_range(2.8, 5)
 		rock.velocity = Vector3(game.rng.randf_range(-1, 1), game.rng.randf_range(-0.5, 0.5), game.rng.randf_range(-1, 1)).normalized() * game.rng.randf_range(6, 11)
 		rock.shattered.connect(shatter)
-		actors.add_child(rock)
+		_add_streamed(rock)
 	for i in int(sector.drones):
 		var sentry := FlightSentry.new()
 		sentry.pilots = pilots
 		sentry.position = Vector3(-65 if i == 0 else 65, 15 if i == 0 else -25, -85)
 		sentry.cycle += i * 1.7
 		sentry.shattered.connect(shatter)
-		actors.add_child(sentry)
-	for ship in pilots:
-		for i in int(game.run.upgrades.wing):
-			var wing := FlightWing.new()
-			wing.pilot = ship
-			wing.phase = i * PI
-			actors.add_child(wing)
-			wing._physics_process(0)
-func _build_features() -> void:
+		_add_streamed(sentry)
+## Static landmarks every machine builds itself; everything that moves is streamed.
+func _build_spires() -> void:
 	if game.run.sector().feature == "spires":
 		for point in [Vector3(-65, 0, -65), Vector3(65, 0, -65), Vector3(-85, 0, 65), Vector3(85, 0, 65), Vector3(0, 0, -130)]:
 			var spire := FlightSpire.new()
 			spire.position = point
 			actors.add_child(spire)
-	elif game.run.sector().feature == "well":
+func _build_features() -> void:
+	_build_spires()
+	if game.run.sector().feature == "well":
 		var well := FlightWell.new()
 		well.pilots = pilots
 		well.position = Vector3(80, 0, -25)
 		well.consumed.connect(func(_core: FlightCore) -> void: spawn_core.call_deferred(safe_point()))
 		well.inverted.connect(func() -> void:
-			game.sound.play("inversion")
-			game.hud.notice("WELL INVERTED / 1.5s outward flow", Color("78f5dd"), 1.5))
-		actors.add_child(well)
+			_cue("inversion")
+			_say("WELL INVERTED / 1.5s outward flow", Color("78f5dd"), 1.5))
+		_add_streamed(well)
 		var lane := FlightLane.new()
 		lane.pilots = pilots
 		lane.warned.connect(func() -> void:
-			game.sound.play("warning")
-			game.hud.notice("METEOR INBOUND / Leave the amber cylinder", Color("ffc780"), 1.4))
+			_cue("warning")
+			_say("METEOR INBOUND / Leave the amber cylinder", Color("ffc780"), 1.4))
 		lane.deflected.connect(shatter)
-		actors.add_child(lane)
+		_add_streamed(lane)
 	elif game.run.sector().feature == "leviathan":
 		boss = FlightLeviathan.new()
 		boss.pilots = pilots
 		boss.core_shed.connect(func(point: Vector3) -> void: spawn_core.call_deferred(point))
-		boss.vent_cracked.connect(func(point: Vector3) -> void:
+		boss.vent_cracked.connect(func(point: Vector3, _index: int) -> void:
 			game.run.score += 400
-			game.sound.play("vent")
-			game.hud.notice("VENT CRACKED / +400 · 3 CORES RELEASED", Color("78f5dd"), 2)
+			_cue("vent")
+			_say("VENT CRACKED / +400 · 3 CORES RELEASED", Color("78f5dd"), 2)
 			for i in 3:
 				spawn_core.call_deferred(point + Vector3((i - 1) * 7, 8, 0)))
 		boss.silenced.connect(func() -> void:
 			game.run.score += 1500
-			game.sound.play("win")
-			game.hud.notice("LEVIATHAN SILENCED / +1500 · Bring the light home", Color("78f5dd"), 5))
-		actors.add_child(boss)
+			_cue("win")
+			_say("LEVIATHAN SILENCED / +1500 · Bring the light home", Color("78f5dd"), 5))
+		_add_streamed(boss)
 		boss.beam_lane.warned.connect(func() -> void:
-			game.sound.play("beam")
-			game.hud.notice("BEAM INBOUND / Leave the amber cylinder", Color("ffc780"), 1.4))
+			_cue("beam")
+			_say("BEAM INBOUND / Leave the amber cylinder", Color("ffc780"), 1.4))
+## Streamed actors share a name with their puppets on every crewmate's machine.
+func _add_streamed(actor: Node3D) -> void:
+	actor.name = "net_%d" % next_id
+	next_id += 1
+	actors.add_child(actor)
 func set_active(enabled: bool) -> void:
 	for ship in pilots:
-		ship.active = enabled and ship.health > 0
+		ship.active = enabled and ship.health > 0 and not down.has(ship)
 	pilot.mouse_captured = enabled
 	process_mode = Node.PROCESS_MODE_INHERIT if enabled else Node.PROCESS_MODE_DISABLED
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if enabled else Input.MOUSE_MODE_VISIBLE
 func _process(delta: float) -> void:
 	if not is_instance_valid(pilot):
 		return
+	for node in smooth.keys():
+		if not is_instance_valid(node):
+			smooth.erase(node)
+		elif node.position.distance_to(smooth[node]) > 30:
+			node.position = smooth[node]
+		else:
+			node.position = node.position.lerp(smooth[node], 1 - exp(-delta * 20))
 	pulse_left = maxf(0, pulse_left - delta)
 	for ring in pulse_rings:
 		ring.visible = pulse_left > 0
@@ -174,8 +208,8 @@ func _bank(ship: FlightPilot) -> void:
 	var count: int = game.run.bank_hold(ship.cargo_load)
 	ship.cargo_load = 0
 	ship.bank_progress = 0
-	game.sound.play("dock")
-	game.hud.notice("%d CORES BANKED / +%d" % [count, count * 50], Color("78f5dd"), 2)
+	_cue("dock")
+	_say("%d CORES BANKED / +%d" % [count, count * 50], Color("78f5dd"), 2)
 	if game.run.quota_met():
 		game._complete_sector()
 func cores() -> Array[FlightCore]:
@@ -219,13 +253,13 @@ func spawn_core(point: Vector3) -> void:
 	core.position = point
 	core.pilots = pilots
 	core.collected.connect(_on_core)
-	actors.add_child(core)
+	_add_streamed(core)
 func _on_core(_core: FlightCore, by: FlightPilot) -> void:
 	if game.state != "running":
 		return
 	game.run.collect()
 	by.cargo_load += 1
-	game.sound.play("core", 1 + game.run.multiplier() * 0.08)
+	_cue("core", 1 + game.run.multiplier() * 0.08)
 	if game.run.free_pulse_due():
 		pulse(by)
 	if game.first_pickup:
@@ -233,36 +267,58 @@ func _on_core(_core: FlightCore, by: FlightPilot) -> void:
 		game.hud.notice("CARGO ABOARD / Chain pickups, then fly home to the mint dock", Color("f3c77b"), 3)
 func pulse(by: FlightPilot) -> void:
 	by.invulnerability = maxf(by.invulnerability, 0.35)
-	pulse_left = 0.6
-	pulse_origin = by.position
-	pulse_reach = by.pulse_radius
+	if game.session.is_client():
+		_show_pulse(by.position, by.pulse_radius)
+		game.sound.play("pulse")
+		game.session.send_pulse(by.position, by.pulse_radius)
+		return
+	apply_pulse(by.position, by.pulse_radius)
+func apply_pulse(origin: Vector3, reach: float) -> void:
+	_show_pulse(origin, reach)
 	for actor in actors.get_children():
 		if actor.has_method("receive_pulse"):
-			actor.receive_pulse(by.position, by.pulse_radius)
+			actor.receive_pulse(origin, reach)
 	game.sound.play("pulse")
+func _show_pulse(origin: Vector3, reach: float) -> void:
+	pulse_left = 0.6
+	pulse_origin = origin
+	pulse_reach = reach
+## Only dashes pass a ship here, so `by` alone earns Ram Plating's bonus time.
 func shatter(_point: Vector3, points: int, by: FlightPilot) -> void:
 	if game.state != "running":
 		return
 	game.run.score += points
-	if by and by.dash_remaining > 0:
+	if by:
 		game.time_left += 1.5 * int(game.run.upgrades.ram)
-	game.sound.play("shatter")
-	game.hud.notice("+%d SHATTER" % points, Color("ffc780"), 1)
+	_cue("shatter")
+	_say("+%d SHATTER" % points, Color("ffc780"), 1)
 func _on_dashed(ship: FlightPilot) -> void:
 	if ship == pilot:
 		game.sound.play("dash")
 func _on_damage(ship: FlightPilot) -> void:
-	game.run.break_chain()
+	if game.session.is_client():
+		game.session.send_hit()
+	else:
+		crew_hit(ship)
 	if ship != pilot:
-		game.hud.notice("CREW HIT / Team chain reset", Color("ffaaa0"), 1.5)
 		return
 	chase.shake = 1
 	scanner.damage_left = 1
 	scanner.damage_origin = pilot.damage_origin
 	game.sound.play("hit")
 	game.hud.notice("HULL HIT / Chain reset. Dash or pulse to make space", Color("ffaaa0"), 2)
-## The expedition fails only when no ship is left flying; a lost ship's hold is lost.
+func crew_hit(ship: FlightPilot) -> void:
+	game.run.break_chain()
+	if ship != pilot:
+		game.hud.notice("CREW HIT / Team chain reset", Color("ffaaa0"), 1.5)
 func _on_destroyed(ship: FlightPilot) -> void:
+	if game.session.is_client():
+		game.session.send_lost()
+		game.hud.notice("HULL LOST / Your crew must finish the haul", Color("ffaaa0"), 4)
+		return
+	_lose(ship)
+## The expedition fails only when no ship is left flying; a lost ship's hold is lost.
+func _lose(ship: FlightPilot) -> void:
 	if FlightPilot.nearest(pilots, Vector3.ZERO) == null:
 		game._finish(false, "The hull gave out before the cargo made it home.")
 		return
@@ -272,4 +328,117 @@ func _on_destroyed(ship: FlightPilot) -> void:
 	if ship == pilot:
 		game.hud.notice("HULL LOST / Your crew must finish the haul", Color("ffaaa0"), 4)
 	else:
-		game.hud.notice("CREW SHIP LOST / Its cargo went with it", Color("ffaaa0"), 3)
+		_say("CREW SHIP LOST / Its cargo went with it", Color("ffaaa0"), 3)
+
+# Host side of co-op: a crewmate's ship, its claims and what it reports.
+func crew_lost(seat: int) -> void:
+	var ship := pilots[seat]
+	if down.has(ship):
+		return
+	down[ship] = true
+	ship.active = false
+	ship.health = 0
+	ship.visible = false
+	_lose(ship)
+func apply_crew_ship(seat: int, state: Array) -> void:
+	if seat < pilots.size():
+		_apply_ship(pilots[seat], state)
+func resolve_claim(seat: int, kind: String, actor_name: String, extra: int) -> void:
+	var ship := pilots[seat]
+	var actor := actors.get_node_or_null(NodePath(actor_name))
+	if actor == null or actor.is_queued_for_deletion() or not ship.active:
+		return
+	match kind:
+		"core":
+			if actor is FlightCore:
+				actor.collect(ship)
+		"shatter":
+			if (actor is FlightRock or actor is FlightSentry) and not actor.gone:
+				actor.shatter(ship)
+		"deflect":
+			if actor is FlightLane and actor.firing > 0:
+				actor.deflect(ship)
+		"vent":
+			if actor is FlightLeviathan and extra >= 0 and extra < 3:
+				actor.crack(extra)
+func capture_ship(ship: FlightPilot) -> Array:
+	return [ship.position, ship.pitch, ship.yaw, ship.dash_remaining, ship.health, ship.active]
+## Streamed actors as [id, kind, position, ...]; ids are the number in "net_<id>".
+func capture_actors() -> Array:
+	var entries := []
+	for actor in actors.get_children():
+		if String(actor.name).begins_with("net_") and not actor.is_queued_for_deletion():
+			entries.append([String(actor.name).to_int()] + FlightNet.capture(actor))
+	return entries
+## The clock, live score, every ship and which streamed actors still exist.
+func capture_header(entries: Array) -> Array:
+	var ships := []
+	for ship in pilots:
+		ships.append(capture_ship(ship) + [ship.cargo_load, ship.bank_progress])
+	var alive := PackedInt32Array()
+	for entry in entries:
+		alive.append(entry[0])
+	return [game.time_left, game.run.live_state(), ships, alive]
+
+# Crewmate side: mirror the host's world and turn local contacts into claims.
+func apply_header(data: Array) -> void:
+	game.time_left = data[0]
+	game.run.load_live(data[1])
+	var ships: Array = data[2]
+	for seat in mini(pilots.size(), ships.size()):
+		var state: Array = ships[seat]
+		if pilots[seat] != pilot:
+			_apply_ship(pilots[seat], state)
+		pilots[seat].cargo_load = state[6]
+		pilots[seat].bank_progress = state[7]
+	game.dock_progress = pilot.bank_progress
+	var alive: PackedInt32Array = data[3]
+	for actor in actors.get_children():
+		var actor_name := String(actor.name)
+		if actor_name.begins_with("net_") and not actor_name.to_int() in alive:
+			actor.queue_free()
+func apply_actors(entries: Array) -> void:
+	for entry in entries:
+		var actor_name := "net_%d" % entry[0]
+		var state: Array = entry.slice(1)
+		var actor := actors.get_node_or_null(NodePath(actor_name)) as Node3D
+		if actor and actor.is_queued_for_deletion():
+			continue
+		if actor == null:
+			if game.session.recently_gone(actor_name):
+				continue
+			actor = _puppet(actor_name, state)
+		FlightNet.apply(actor, state, smooth)
+func _apply_ship(ship: FlightPilot, state: Array) -> void:
+	smooth[ship] = state[0]
+	ship.pitch = state[1]
+	ship.yaw = state[2]
+	ship.rotation = Vector3(state[1], state[2], 0)
+	ship.dash_remaining = state[3]
+	ship.health = state[4]
+	ship.active = state[5] and not down.has(ship)
+	ship.visible = ship.active
+func _puppet(actor_name: String, state: Array) -> Node3D:
+	var actor := FlightNet.create(state, pilots)
+	actor.name = actor_name
+	if actor is FlightCore:
+		actor.collected.connect(func(_core: FlightCore, _by: FlightPilot) -> void: game.session.claim("core", actor_name))
+	elif actor is FlightRock or actor is FlightSentry:
+		actor.shattered.connect(func(_point: Vector3, _points: int, _by: FlightPilot) -> void: game.session.claim("shatter", actor_name))
+	elif actor is FlightLane:
+		actor.deflected.connect(_claim_deflect.bind(actor_name))
+	elif actor is FlightLeviathan:
+		boss = actor
+		actor.vent_cracked.connect(func(_point: Vector3, index: int) -> void: game.session.claim("vent", actor_name, index))
+	actors.add_child(actor)
+	return actor
+func _claim_deflect(_point: Vector3, _points: int, by: FlightPilot, actor_name: String) -> void:
+	if by:
+		game.session.claim("deflect", actor_name)
+## World notices and sounds reach the whole crew; the host decides them.
+func _say(text: String, color: Color, seconds: float) -> void:
+	game.hud.notice(text, color, seconds)
+	game.session.say(text, color, seconds)
+func _cue(sound: String, pitch: float = 1.0) -> void:
+	game.sound.play(sound, pitch)
+	game.session.cue(sound, pitch)

@@ -12,6 +12,7 @@ var heading := Vector3.FORWARD
 var lock_point := Vector3.ZERO
 var laser: MeshInstance3D
 var gone := false
+var authority := true
 func _ready() -> void:
 	anchor = position
 	collision_layer = 0
@@ -23,6 +24,23 @@ func _ready() -> void:
 	laser = FlightVisuals.cylinder(self, 0.13, Color(1, 0.45, 0.3, 0.75))
 	laser.visible = false
 func _physics_process(delta: float) -> void:
+	if authority:
+		_patrol(delta)
+	laser.visible = windup > 0
+	if laser.visible:
+		FlightVisuals.aim_cylinder(laser, position, lock_point)
+	for body in get_overlapping_bodies():
+		var ship := FlightPilot.flown_here(body)
+		if ship and stunned <= 0 and not gone:
+			if ship.dash_remaining > 0:
+				shatter(ship)
+			else:
+				ship.hit(position)
+func shatter(by: FlightPilot) -> void:
+	gone = true
+	shattered.emit(position, 150, by)
+	queue_free()
+func _patrol(delta: float) -> void:
 	phase += delta
 	if stunned > 0:
 		stunned = maxf(0, stunned - delta)
@@ -47,18 +65,6 @@ func _physics_process(delta: float) -> void:
 	position = position.limit_length(185)
 	if position.length() < 23:
 		position = position.normalized() * 23.1
-	laser.visible = windup > 0
-	if laser.visible:
-		FlightVisuals.aim_cylinder(laser, position, lock_point)
-	for body in get_overlapping_bodies():
-		var ship := body as FlightPilot
-		if ship and stunned <= 0 and not gone:
-			if ship.dash_remaining > 0:
-				gone = true
-				shattered.emit(position, 150, ship)
-				queue_free()
-			else:
-				ship.hit(position)
 func receive_pulse(origin: Vector3, reach: float) -> void:
 	if position.distance_to(origin) < reach + 3:
 		stunned = 4

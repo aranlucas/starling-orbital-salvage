@@ -9,6 +9,9 @@ signal upgrade_selected(id: String)
 signal sound_toggled
 signal motion_toggled
 signal abandon_pressed
+signal host_pressed
+signal join_pressed(address: String)
+signal leave_pressed
 
 const UI := preload("res://scripts/ui_style.gd")
 var hub_root: Control
@@ -27,6 +30,8 @@ var footer: Label
 var upgrades_root: Control
 var sound_button: Button
 var motion_button: Button
+var session: CrewSession
+var join_address := ""
 
 
 func _ready() -> void:
@@ -89,6 +94,7 @@ func present(state: String, run: Expedition, profile: FlightProfile, reason: Str
 	footer.position.y = 580 if state == "menu" else 463
 	if state == "menu":
 		_build_hub(profile)
+		_wait_for_host(state)
 		return
 	panel.position.x = 326
 	if state == "upgrade":
@@ -134,6 +140,16 @@ func present(state: String, run: Expedition, profile: FlightProfile, reason: Str
 			progress = "NEXT / %s: %d / %d Scrap%s" % [FlightProfile.ITEMS[next].name, mini(profile.scrap, price), price, " · READY" if profile.scrap >= price else ""]
 		description.text = ("All %d cores home." % run.total_banked if state == "won" else reason) + "\n+%d SCRAP EARNED  ·  BALANCE %d\n%s" % [profile.last_scrap, profile.scrap, progress]
 		footer.text = "ENTER / R  RESTART     ·     H  ROOST / WORKSHOP"
+	_wait_for_host(state)
+
+
+## A crewmate cannot launch: the host's next launch pulls them in from any screen.
+func _wait_for_host(state: String) -> void:
+	var waiting := session != null and session.is_client() and state in ["menu", "won", "lost"]
+	button.disabled = waiting
+	if waiting:
+		button.text = "WAITING FOR THE HOST TO LAUNCH"
+		footer.text = "H  ROOST / WORKSHOP   ·   C  CO-OP" if state != "menu" else footer.text
 
 
 func _build_upgrades(run: Expedition) -> void:
@@ -171,20 +187,20 @@ func _build_hub(profile: FlightProfile) -> void:
 	eyebrow.text = "S T A R L I N G   /   D E E P   O R B I T"
 	title.text = "The Roost"
 	UI.label(hub_root, "%d  SCRAP" % profile.scrap, Vector2(435, 45), 17, UI.GOLD)
-	for i in 3:
-		var section: String = ["launch", "workshop", "records"][i]
-		var tab := UI.button(hub_root, ["L  LAUNCH", "B  WORKSHOP", "T  RECORDS"][i], Rect2(44 + i * 181, 130, 172, 35), UI.CYAN if hub_section == section else UI.MUTED)
+	for i in 4:
+		var section: String = ["launch", "workshop", "records", "crew"][i]
+		var tab := UI.button(hub_root, ["L  LAUNCH", "B  WORKSHOP", "T  RECORDS", "C  CO-OP"][i], Rect2(44 + i * 137, 130, 130, 35), UI.CYAN if hub_section == section else UI.MUTED)
 		tab.pressed.connect(func() -> void:
 			hub_section = section
 			hub_changed.emit())
-	button.text = "ENTER   LAUNCH EXPEDITION     →"
-	footer.text = "L / B / T  SECTION   ·   Q  ROUTE   ·   F  FRAME   ·   ↑ ↓ / ← →  SELECT"
+	button.text = "ENTER   LAUNCH CREW EXPEDITION     →" if session and session.is_host() else "ENTER   LAUNCH EXPEDITION     →"
+	footer.text = "L / B / T / C  SECTION   ·   Q  ROUTE   ·   F  FRAME   ·   ↑ ↓ / ← →  SELECT"
 	match hub_section:
 		"launch":
 			if profile.selected_route == "deep":
 				footer.text = "SPACE DASH · E PULSE · I INVERT Y · P PAUSE · ENTER LAUNCH"
 			UI.label(hub_root, "FLIGHT PLAN  /  Q TO SWITCH", Vector2(44, 190), 11, UI.CYAN)
-			var route_button := UI.button(hub_root, "SURVEY ROUTE" if profile.selected_route == "survey" else "DEEP ORBIT", Rect2(44, 216, 540, 44))
+			var route_button := UI.button(hub_root, "DEEP ORBIT  ·  CREW OF %d" % session.roster.size() if session and session.active() else ("SURVEY ROUTE" if profile.selected_route == "survey" else "DEEP ORBIT"), Rect2(44, 216, 540, 44))
 			route_button.pressed.connect(func() -> void: cycle_route(profile))
 			UI.label(hub_root, "3 sectors · the familiar salvage lane" if profile.selected_route == "survey" else "4 sectors · spires, a gravity well, the Leviathan", Vector2(44, 272), 14, UI.MUTED)
 			if not profile.owns("charts"):
@@ -230,6 +246,42 @@ func _build_hub(profile: FlightProfile) -> void:
 				UI.label(hub_root, "SURVEY ROUTE" if i == 0 else "DEEP ORBIT", Vector2(44, 238 + i * 105), 20)
 				UI.label(hub_root, "BEST %05d   ·   RANK %s   ·   %d RUNS / %d WINS" % [record.best, record.rank, record.runs, record.victories], Vector2(44, 277 + i * 105), 13, UI.GOLD)
 			UI.label(hub_root, "%d TOTAL FLIGHTS  /  %d VICTORIES" % [profile.runs, profile.victories], Vector2(44, 459), 14, UI.MUTED)
+		"crew":
+			_build_crew()
+			footer.text = "C  CO-OP   ·   L / B / T  SECTION   ·   ENTER  LAUNCH"
+
+
+func _build_crew() -> void:
+	UI.label(hub_root, "CO-OP  /  DEEP ORBIT FOR 2–4 PILOTS", Vector2(44, 190), 11, UI.CYAN)
+	if not session.active():
+		var host := UI.button(hub_root, "HOST A CREW", Rect2(44, 216, 540, 44))
+		host.pressed.connect(func() -> void: host_pressed.emit())
+		UI.label(hub_root, "JOIN A CREW  /  THE HOST'S ADDRESS", Vector2(44, 290), 11, UI.CYAN)
+		var address := LineEdit.new()
+		address.position = Vector2(44, 316)
+		address.size = Vector2(380, 42)
+		address.text = join_address
+		address.placeholder_text = "e.g. 192.168.1.20"
+		address.add_theme_font_size_override("font_size", 15)
+		for style_name in ["normal", "focus"]:
+			var style := UI.box(Color("10202d"), 6, UI.CYAN if style_name == "focus" else Color("34505a"))
+			style.content_margin_left = 14
+			address.add_theme_stylebox_override(style_name, style)
+		address.text_changed.connect(func(text: String) -> void: join_address = text)
+		address.text_submitted.connect(func(text: String) -> void: join_pressed.emit(text))
+		hub_root.add_child(address)
+		var join := UI.button(hub_root, "JOIN   →", Rect2(434, 316, 150, 42))
+		join.pressed.connect(func() -> void: join_pressed.emit(join_address))
+		UI.label(hub_root, session.status if session.status != "" else "Both machines need port %d (UDP) reachable; a home network works as is." % CrewSession.PORT, Vector2(44, 376), 13, UI.GOLD if session.status != "" else UI.MUTED)
+		return
+	var addresses := Array(IP.get_local_addresses()).filter(func(ip: String) -> bool: return ip.count(".") == 3 and not ip.begins_with("127.") and not ip.begins_with("169.254.") and not ip.ends_with(".0") and not ip.ends_with(".255"))
+	var heading := "HOSTING  ·  CREW JOINS AT %s" % (" or ".join(addresses.slice(0, 2)) if not addresses.is_empty() else "this machine's address") if session.is_host() else "IN A CREW  ·  THE HOST LAUNCHES"
+	UI.label(hub_root, heading, Vector2(44, 222), 14, UI.GOLD)
+	for i in session.roster.size():
+		var entry: Dictionary = session.roster[i]
+		UI.label(hub_root, "SHIP %d   %s%s%s" % [i + 1, String(entry.frame).to_upper(), "   HOST" if i == 0 else "", "   (YOU)" if i == session.seat else ""], Vector2(44, 262 + i * 34), 17, UI.CYAN if i == session.seat else UI.WHITE)
+	var leave := UI.button(hub_root, "STOP HOSTING" if session.is_host() else "LEAVE CREW", Rect2(44, 420, 540, 36), Color("788f9c"))
+	leave.pressed.connect(func() -> void: leave_pressed.emit())
 
 func cycle_route(profile: FlightProfile) -> void:
 	if profile.owns("charts"):
@@ -256,6 +308,7 @@ func hub_key(key: int, profile: FlightProfile) -> void:
 		KEY_L: hub_section = "launch"
 		KEY_B: hub_section = "workshop"
 		KEY_T: hub_section = "records"
+		KEY_C: hub_section = "crew"
 		KEY_Q: cycle_route(profile)
 		KEY_F: cycle_frame(profile)
 		KEY_UP, KEY_DOWN:

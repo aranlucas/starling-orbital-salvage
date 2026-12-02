@@ -5,6 +5,7 @@ signal warned
 signal deflected(point: Vector3, points: int, by: FlightPilot)
 var pilots: Array[FlightPilot] = []
 var volley := 0
+var authority := true
 var lane_start := Vector3.ZERO
 var lane_end := Vector3.ZERO
 var warning := 0.0
@@ -33,14 +34,19 @@ func _ready() -> void:
 func begin(start: Vector3, finish: Vector3) -> void:
 	if not enabled:
 		return
-	lane_start = start
-	lane_end = finish
 	warning = 1.4
 	firing = 0
 	cycle = 6
+	aim(start, finish)
+	warned.emit()
+func aim(start: Vector3, finish: Vector3) -> void:
+	lane_start = start
+	lane_end = finish
 	FlightVisuals.aim_cylinder(visual, start, finish)
 	shape.transform = visual.transform
-	warned.emit()
+func deflect(by: FlightPilot) -> void:
+	firing = 0
+	deflected.emit(by.position, 100, by)
 func _physics_process(delta: float) -> void:
 	if not enabled:
 		warning = 0
@@ -53,14 +59,13 @@ func _physics_process(delta: float) -> void:
 	elif firing > 0:
 		firing = maxf(0, firing - delta)
 		for body in get_overlapping_bodies():
-			var ship := body as FlightPilot
+			var ship := FlightPilot.flown_here(body)
 			if ship and ship.position.length() > 20:
 				if meteor and ship.dash_remaining > 0:
-					deflected.emit(ship.position, 100, ship)
-					firing = 0
+					deflect(ship)
 				else:
 					ship.hit(lane_start)
-	elif meteor and enabled and cycle <= 0:
+	elif authority and meteor and enabled and cycle <= 0:
 		var direction := Vector3(1, 0.15, -0.45).normalized()
 		var target := _next_target()
 		if target.length() < 25:

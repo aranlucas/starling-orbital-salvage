@@ -23,9 +23,19 @@ The game needs no addons, services, export templates, or runtime Blender install
 godot --path .
 # Separate temporary profile: all unlocks and 5000 Scrap, real save untouched.
 godot --path . -- --unlock-all
-# Deep Orbit with 2–4 ships. Crewmates idle until networked co-op lands.
+# Offline Deep Orbit with 2–4 ships; crewmates idle (for development).
 godot --path . -- --crew=2
 ```
+
+## Co-op
+
+Deep Orbit flies with a crew of 2–4 over the network. In The Roost, press **C**:
+one player picks **Host a crew** and reads out the address shown; the others
+type it and **Join**. The host launches and picks each upgrade; everyone flies
+their own frame and hull, shares the quota, clock, score and pickup chain, and
+banks only their own hold. The expedition fails only when every ship is lost.
+Co-op uses UDP port 24680: a home network works as is, while internet play
+needs that port forwarded to the host. Co-op never pauses.
 
 | Control | Action |
 | --- | --- |
