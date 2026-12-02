@@ -229,9 +229,23 @@ regenerate the art; Blender is never needed to play.
 
 ## Verification
 
-Pull requests run both headless suites in CI using `tools/check_gameplay.py`,
-which also rejects Godot script errors even if the engine exits successfully.
-Release validation uses the same runner.
+To reproduce PR validation on macOS, run the following from a full clone.
+The installer verifies the pinned editor and matching export template. The
+profile proof exercises the historical loader, and the gameplay runner checks
+the current profile, Survey, and Deep Orbit suites. The release builder verifies
+the packaged app and launches it.
+
+```sh
+ci_dir=$(mktemp -d)
+python3 tools/install_godot.py --version 4.7.2 --destination "$ci_dir/editor" --cache "$HOME/Library/Caches/starling-godot"
+export GODOT_BIN="$ci_dir/editor/Godot.app/Contents/MacOS/Godot"
+python3 tools/prove_profile_regression.py "$ci_dir"
+python3 tools/check_gameplay.py
+python3 tools/build_macos_release.py v0.2.0-audit --output "$ci_dir/release"
+(cd "$ci_dir/release" && shasum -a 256 -c SHA256SUMS.txt)
+```
+
+For individual suites with an installed editor:
 
 ```sh
 godot --headless --path . --editor --quit
