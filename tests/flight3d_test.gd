@@ -147,8 +147,10 @@ func _run() -> void:
 	await _key(KEY_F2)
 	pilot.yaw = 0.6
 	flight.chase.shake = 1
-	await process_frame
-	_check(flight.chase.camera.fov == 72 and flight.chase.quaternion.is_equal_approx(pilot.quaternion) and flight.chase.camera.h_offset == 0, "Reduced motion removes FOV kicks, shake and camera lag")
+	# Physics applies pilot.yaw. Sample after the camera's subsequent _process.
+	await _steps(2)
+	await create_timer(0).timeout
+	_check(pilot.reduced_motion and flight.chase.camera.fov == 72 and flight.chase.quaternion.is_equal_approx(pilot.quaternion) and flight.chase.camera.h_offset == 0 and flight.chase.camera.v_offset == 0, "Reduced motion removes FOV kicks, shake and camera lag")
 	await _key(KEY_F2)
 	await _key(KEY_F3)
 	_check(flight.visible and not game.presenter.visible, "F3 does not replace free flight with the Survey presenter")
@@ -168,7 +170,8 @@ func _run() -> void:
 	await create_timer(0.15).timeout
 	_check(game.dock_progress > 0 and game.run.cargo == 2, "3D docking takes time")
 	pilot.position = Vector3(20, 0, 0)
-	await _steps(2)
+	# Dock progress updates in the game's idle callback.
+	await create_timer(0).timeout
 	_check(game.dock_progress == 0, "Leaving the 10m dock resets banking")
 	await _dock()
 	_check(game.run.banked == 2 and game.run.cargo == 0, "Partial 3D deliveries bank correctly")
@@ -348,8 +351,11 @@ func _test_boss() -> void:
 	boss.beam_lane.set_physics_process(false)
 	var before: int = game.run.score
 	for i in 3:
-		pilot.position = boss.vent_position(i) + Vector3(0, 0, 5)
-		pilot.pitch = 0
+		# Approach the dorsal vent from open space. Starting at vent height
+		# puts the pilot inside the hull, which repels it before the dash.
+		var approach := Vector3(0, 2, 1).normalized()
+		pilot.position = boss.vent_position(i) + approach * 7
+		pilot.pitch = -asin(approach.y)
 		pilot.yaw = 0
 		pilot.steering = Vector2.ZERO
 		pilot.velocity = Vector3.ZERO
@@ -357,6 +363,7 @@ func _test_boss() -> void:
 		pilot.dash_remaining = 0
 		pilot.cooldown = 0
 		await _steps(3)
+		_check(not boss.overlaps_body(pilot) and not boss.vents[i].overlaps_body(pilot), "Vent %d approach starts outside both collision volumes" % i)
 		boss.set_physics_process(true)
 		await _key(KEY_SPACE)
 		await _steps(3)

@@ -33,28 +33,7 @@ jobs:
             --cache "$RUNNER_TEMP/godot-downloads"
       - name: Prove profile regression on pre-fix implementation
         if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: 738f4f0a6fdf1621f31a25a8e673e345b781cb33
-        run: |
-          mkdir -p "$RUNNER_TEMP/profile-baseline"
-          git archive "$BASE_SHA" | tar -x -C "$RUNNER_TEMP/profile-baseline"
-          cp tests/profile_reliability_test.gd "$RUNNER_TEMP/profile-baseline/tests/"
-          Godot --headless --path "$RUNNER_TEMP/profile-baseline" --editor --quit > "$RUNNER_TEMP/profile-import.log" 2>&1
-          python3 - <<'PYCODE'
-          import os, pathlib, subprocess
-          project = pathlib.Path(os.environ["RUNNER_TEMP"]) / "profile-baseline"
-          try:
-              result = subprocess.run(["Godot", "--headless", "--path", str(project), "--script", "tests/profile_reliability_test.gd"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30)
-              output = result.stdout.decode(errors="replace")
-          except subprocess.TimeoutExpired as error:
-              output = (error.stdout or b"").decode(errors="replace")
-          (project.parent / "profile-baseline.log").write_text(output)
-          print(output)
-          # The defective loader can abort the SceneTree script before quit().
-          # Require the specific loader error, never accept timeout alone.
-          if "SCRIPT ERROR:" not in output or "profile.gd:" not in output:
-              raise SystemExit("Expected pre-fix profile loader script error")
-          PYCODE
+        run: python3 tools/prove_profile_regression.py "$RUNNER_TEMP"
       - name: Check gameplay
         run: |
           set -o pipefail
