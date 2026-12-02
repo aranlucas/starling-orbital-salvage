@@ -196,6 +196,7 @@ func _run() -> void:
 	_check(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "Results release mouse capture")
 	await _capture("victory")
 	await _test_cards()
+	await _test_crew()
 	if "--benchmark" in OS.get_cmdline_user_args():
 		await _measure_performance()
 	game.return_to_roost()
@@ -427,6 +428,7 @@ func _test_cards() -> void:
 	pilot.velocity = Vector3.ZERO
 	pilot.gravity_velocity = Vector3.ZERO
 	game.run.cargo = 2
+	pilot.cargo_load = 2
 	pilot.position = Vector3.ZERO
 	await create_timer(0.36).timeout
 	_check(game.run.cargo == 0 and game.run.banked == 2, "Ballast level two banks in 0.3 seconds in 3D")
@@ -436,6 +438,68 @@ func _test_cards() -> void:
 		var data: Dictionary = FlightProfile.FRAMES[frame]
 		_check(ship.max_health == int(data.hull) + 1 and is_equal_approx(ship.speed_multiplier, float(data.speed)) and is_equal_approx(ship.hit_radius, float(data.radius) / 10), "%s preserves frame hull, speed and hitbox in metres" % frame.to_upper())
 		ship.free()
+func _test_crew() -> void:
+	game.crew_size = 2
+	game.start_mission()
+	for id in game.run.upgrades:
+		game.run.upgrades[id] = 0
+	game._launch_sector()
+	_sync()
+	_freeze()
+	var mate: FlightPilot = flight.pilots[1]
+	mate.invulnerability = 999
+	_check(flight.pilots.size() == 2 and mate.active and not mate.local_control and pilot.local_control, "A two-ship crew flies one local ship and one crewmate")
+	var start := pilot.position
+	var mate_start := mate.position
+	await _hold(KEY_W, 0.3)
+	_check(pilot.position.z < start.z - 3 and mate.position.is_equal_approx(mate_start), "Keyboard thrust flies only the local ship")
+	var core := flight.cores()[0]
+	mate.position = core.position
+	await _steps(4)
+	_check(not is_instance_valid(core) and mate.cargo_load == 1 and pilot.cargo_load == 0 and game.run.cargo == 1, "A crewmate's pickup fills its own hold and the crew's cargo")
+	core = flight.cores()[0]
+	pilot.position = core.position
+	await _steps(4)
+	# Clear of the dock and of every core, which spawn at least 60m out.
+	pilot.position = Vector3(0, -3, 30)
+	mate.position = Vector3.ZERO
+	mate.velocity = Vector3.ZERO
+	await create_timer(game.run.bank_seconds() + 0.09).timeout
+	_check(game.run.banked == 1 and mate.cargo_load == 0 and pilot.cargo_load == 1 and game.run.cargo == 1, "A docking crewmate banks only its own hold")
+	_check(mate.position in flight.scanner._radar_entries().map(func(contact: Dictionary) -> Vector3: return contact.point), "The scanner shows crewmates")
+	var sentry: FlightSentry = _actors(FlightSentry)[0]
+	pilot.position = sentry.position + Vector3(0, 60, 0)
+	mate.position = sentry.position + Vector3(20, 0, 0)
+	sentry.anchor = sentry.position
+	sentry.cycle = 0
+	sentry.set_physics_process(true)
+	await _steps(3)
+	sentry.set_physics_process(false)
+	_check(sentry.windup > 0 and sentry.lock_point.distance_to(mate.position) < 1, "Sentries lock onto the nearest ship, not only the local one")
+	var rock: FlightRock = _actors(FlightRock)[0]
+	rock.position = mate.position
+	rock.velocity = Vector3.ZERO
+	rock.set_physics_process(true)
+	mate.invulnerability = 0
+	var health := mate.health
+	var local_health := pilot.health
+	await _steps(4)
+	rock.set_physics_process(false)
+	_check(mate.health == health - 1 and pilot.health == local_health and flight.scanner.damage_left == 0, "A rock damages the crewmate it hits without flashing the local damage indicator")
+	mate.invulnerability = 999
+	core = flight.cores()[0]
+	mate.position = core.position
+	await _steps(4)
+	mate.invulnerability = 0
+	mate.health = 1
+	mate.hit()
+	_check(not mate.active and game.state == "running" and mate.cargo_load == 0 and game.run.cargo == pilot.cargo_load, "Losing a crewmate keeps the expedition running and loses only its hold")
+	pilot.invulnerability = 0
+	pilot.dash_remaining = 0
+	pilot.health = 1
+	pilot.hit()
+	_check(game.state == "lost", "The expedition fails once every ship is lost")
+	game.crew_size = 1
 func _measure_performance() -> void:
 	if DisplayServer.get_name() == "headless":
 		return

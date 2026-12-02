@@ -3,7 +3,7 @@ extends Area3D
 signal vent_cracked(point: Vector3)
 signal core_shed(point: Vector3)
 signal silenced
-var pilot: FlightPilot
+var pilots: Array[FlightPilot] = []
 var phase := 0.0
 var cracked := [false, false, false]
 var is_silenced := false
@@ -35,16 +35,17 @@ func _ready() -> void:
 		halo.rotation.x = PI / 2
 		vents.append(vent)
 	beam_lane = FlightLane.new()
-	beam_lane.pilot = pilot
+	beam_lane.pilots = pilots
 	beam_lane.meteor = false
 	get_parent().add_child.call_deferred(beam_lane)
 func vent_position(index: int) -> Vector3:
 	return vents[index].global_position
 func begin_beam() -> void:
-	if is_silenced or not beam_lane.is_inside_tree():
+	var target := FlightPilot.nearest(pilots, position)
+	if is_silenced or target == null or not beam_lane.is_inside_tree():
 		return
 	var start := position
-	var direction := start.direction_to(pilot.position)
+	var direction := start.direction_to(target.position)
 	beam_lane.begin(start, start + direction * 380)
 	beam_clock = 6
 func _physics_process(delta: float) -> void:
@@ -60,7 +61,7 @@ func _physics_process(delta: float) -> void:
 		if beam_clock <= 0:
 			begin_beam()
 	for i in 3:
-		if not cracked[i] and pilot.dash_remaining > 0 and pilot in vents[i].get_overlapping_bodies():
+		if not cracked[i] and _dashing_through(vents[i]):
 			cracked[i] = true
 			vents[i].visible = false
 			var part := ModelAssets.part(model, "Vent_%d" % i)
@@ -74,13 +75,20 @@ func _physics_process(delta: float) -> void:
 				beam_lane.firing = 0
 				silenced.emit()
 	for body in get_overlapping_bodies():
-		if body == pilot:
-			pilot.hit(position)
-			var normal := (pilot.position - position) / Vector3(11, 6, 42.5)
-			var local := to_local(pilot.position)
+		var ship := body as FlightPilot
+		if ship:
+			ship.hit(position)
+			var normal := (ship.position - position) / Vector3(11, 6, 42.5)
+			var local := to_local(ship.position)
 			local.y = 8.5 if normal.y >= 0 else -8.5
-			pilot.position = to_global(local)
-			pilot.gravity_velocity = basis.y * (25 if normal.y >= 0 else -25)
-			if pilot.dash_remaining > 0:
-				pilot.dash_remaining = 0
-				pilot.velocity = basis.y * (50 if normal.y >= 0 else -50)
+			ship.position = to_global(local)
+			ship.gravity_velocity = basis.y * (25 if normal.y >= 0 else -25)
+			if ship.dash_remaining > 0:
+				ship.dash_remaining = 0
+				ship.velocity = basis.y * (50 if normal.y >= 0 else -50)
+func _dashing_through(vent: Area3D) -> bool:
+	for body in vent.get_overlapping_bodies():
+		var ship := body as FlightPilot
+		if ship and ship.dash_remaining > 0:
+			return true
+	return false

@@ -1,7 +1,7 @@
 class_name FlightCore
 extends Area3D
-signal collected(core: FlightCore)
-var pilot: FlightPilot
+signal collected(core: FlightCore, by: FlightPilot)
+var pilots: Array[FlightPilot] = []
 var taken := false
 var pull_boost := 0.0
 var model: Node3D
@@ -15,23 +15,24 @@ func _ready() -> void:
 	var halo := FlightVisuals.ring(self, 2.3, Color("f3c77b"))
 	halo.rotation.x = PI / 2
 	body_entered.connect(func(body: Node3D) -> void:
-		if body == pilot:
-			collect())
+		if body is FlightPilot:
+			collect(body))
 func _physics_process(delta: float) -> void:
-	if taken or not pilot.active:
+	if taken:
 		return
 	pull_boost = maxf(0, pull_boost - delta)
-	if position.distance_to(pilot.position) < pilot.magnet_radius or pull_boost > 0:
-		position = position.move_toward(pilot.position, delta * 52)
+	var target := FlightPilot.nearest(pilots, position)
+	if target and (position.distance_to(target.position) < target.magnet_radius or pull_boost > 0):
+		position = position.move_toward(target.position, delta * 52)
 	model.rotate_y(delta * 0.7)
 	for body in get_overlapping_bodies():
-		if body == pilot:
-			collect()
-func collect() -> void:
-	if taken or not pilot.active:
+		if body is FlightPilot:
+			collect(body)
+func collect(by: FlightPilot) -> void:
+	if taken or by == null or not by.active:
 		return
 	taken = true
-	collected.emit(self)
+	collected.emit(self, by)
 	queue_free()
 func receive_pulse(origin: Vector3, reach: float) -> void:
 	if position.distance_to(origin) < reach:

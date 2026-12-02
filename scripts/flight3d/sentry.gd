@@ -1,7 +1,7 @@
 class_name FlightSentry
 extends Area3D
-signal shattered(point: Vector3, points: int)
-var pilot: FlightPilot
+signal shattered(point: Vector3, points: int, by: FlightPilot)
+var pilots: Array[FlightPilot] = []
 var cycle := 3.0
 var anchor := Vector3.ZERO
 var phase := 0.0
@@ -38,8 +38,9 @@ func _physics_process(delta: float) -> void:
 	else:
 		position = anchor + Vector3(cos(phase * 0.9) * 5, sin(phase * 1.1) * 3, sin(phase * 0.7) * 4)
 		cycle -= delta
-		if cycle <= 0 and position.distance_to(pilot.position) < 180:
-			lock_point = pilot.position
+		var target := FlightPilot.nearest(pilots, position, 180) if cycle <= 0 else null
+		if target:
+			lock_point = target.position
 			heading = position.direction_to(lock_point)
 			windup = 1.1
 			cycle = 4.8
@@ -50,13 +51,14 @@ func _physics_process(delta: float) -> void:
 	if laser.visible:
 		FlightVisuals.aim_cylinder(laser, position, lock_point)
 	for body in get_overlapping_bodies():
-		if body == pilot and stunned <= 0 and not gone:
-			if pilot.dash_remaining > 0:
+		var ship := body as FlightPilot
+		if ship and stunned <= 0 and not gone:
+			if ship.dash_remaining > 0:
 				gone = true
-				shattered.emit(position, 150)
+				shattered.emit(position, 150, ship)
 				queue_free()
 			else:
-				pilot.hit(position)
+				ship.hit(position)
 func receive_pulse(origin: Vector3, reach: float) -> void:
 	if position.distance_to(origin) < reach + 3:
 		stunned = 4

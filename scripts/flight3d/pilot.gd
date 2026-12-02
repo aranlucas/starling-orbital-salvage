@@ -9,6 +9,8 @@ const SPEED := 38.0
 const DASH_SPEED := 110.0
 const TURN_RATE := 1.65
 var active := false
+## Only the local ship reads keyboard and mouse; crewmates are driven elsewhere.
+var local_control := true
 var mouse_captured := false
 var health := 3
 var max_health := 3
@@ -18,6 +20,7 @@ var invert_y := false
 var speed_multiplier := 1.0
 var cargo_drag := 1.0
 var cargo_load := 0
+var bank_progress := 0.0
 var hit_radius := 1.3
 var magnet_radius := 7.0
 var pulse_radius := 32.0
@@ -67,7 +70,7 @@ func _ready() -> void:
 	add_child(model)
 
 func _input(event: InputEvent) -> void:
-	if active and event is InputEventMouseMotion and mouse_captured and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or DisplayServer.get_name() == "headless"):
+	if active and local_control and event is InputEventMouseMotion and mouse_captured and (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED or DisplayServer.get_name() == "headless"):
 		mouse_rate += event.relative * 0.055
 		mouse_rate = mouse_rate.limit_length(1.0)
 
@@ -78,7 +81,7 @@ func _physics_process(delta: float) -> void:
 	pulse_cooldown = maxf(0, pulse_cooldown - delta)
 	invulnerability = maxf(0, invulnerability - delta)
 	dash_remaining = maxf(0, dash_remaining - delta)
-	var keys := Input.get_vector("flight_yaw_left", "flight_yaw_right", "flight_pitch_up", "flight_pitch_down")
+	var keys := Input.get_vector("flight_yaw_left", "flight_yaw_right", "flight_pitch_up", "flight_pitch_down") if local_control else Vector2.ZERO
 	var desired := (keys + mouse_rate).limit_length(1)
 	steering = steering.lerp(desired, 1 - exp(-delta * 12))
 	mouse_rate *= exp(-delta * 9)
@@ -86,17 +89,15 @@ func _physics_process(delta: float) -> void:
 	pitch = clampf(pitch - steering.y * TURN_RATE * delta * (-1 if invert_y else 1), deg_to_rad(-75), deg_to_rad(75))
 	rotation = Vector3(pitch, yaw, 0)
 	model.rotation.z = lerpf(model.rotation.z, -steering.x * 0.42, 1 - exp(-delta * 7))
-	if Input.is_action_just_pressed("dash") and cooldown <= 0:
-		var travel := velocity + gravity_velocity
-		dash_direction = travel.normalized() if travel.length() > 2 else -basis.z
-		dash_remaining = dash_duration
-		cooldown = cooldown_max
-		dashed.emit()
-	if Input.is_action_just_pressed("pulse") and pulse_cooldown <= 0:
-		pulse_cooldown = pulse_cooldown_max
-		pulse_fired.emit()
-	var thrust := Input.get_axis("flight_brake", "flight_thrust")
-	var strafe := Input.get_axis("flight_left", "flight_right")
+	var thrust := 0.0
+	var strafe := 0.0
+	if local_control:
+		if Input.is_action_just_pressed("dash"):
+			try_dash()
+		if Input.is_action_just_pressed("pulse"):
+			try_pulse()
+		thrust = Input.get_axis("flight_brake", "flight_thrust")
+		strafe = Input.get_axis("flight_left", "flight_right")
 	var load_factor := maxf(0.82, 1 - cargo_load * 0.018 * cargo_drag)
 	var target := (-basis.z * thrust * (0.2 if thrust < 0 else 1.0) + basis.x * strafe * 0.65).limit_length() * SPEED * speed_multiplier * load_factor
 	velocity = dash_direction * DASH_SPEED if dash_remaining > 0 else velocity.move_toward(target, delta * 100)
@@ -114,6 +115,32 @@ func _physics_process(delta: float) -> void:
 	if position.length() > 210:
 		position = position.normalized() * 210
 		velocity -= position.normalized() * maxf(0, velocity.dot(position.normalized()))
+
+func try_dash() -> void:
+	if not active or cooldown > 0:
+		return
+	var travel := velocity + gravity_velocity
+	dash_direction = travel.normalized() if travel.length() > 2 else -basis.z
+	dash_remaining = dash_duration
+	cooldown = cooldown_max
+	dashed.emit()
+
+func try_pulse() -> void:
+	if not active or pulse_cooldown > 0:
+		return
+	pulse_cooldown = pulse_cooldown_max
+	pulse_fired.emit()
+
+## Nearest ship still flying, or null when none is within reach.
+static func nearest(crew: Array[FlightPilot], point: Vector3, reach: float = INF) -> FlightPilot:
+	var best: FlightPilot = null
+	var best_distance := reach
+	for ship in crew:
+		var distance := ship.position.distance_to(point)
+		if ship.active and distance < best_distance:
+			best = ship
+			best_distance = distance
+	return best
 
 func hit(origin: Vector3 = Vector3.ZERO) -> void:
 	if not active or invulnerability > 0 or dash_remaining > 0:

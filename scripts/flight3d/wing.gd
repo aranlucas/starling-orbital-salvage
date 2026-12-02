@@ -15,4 +15,4 @@ func _physics_process(delta: float) -> void:
 	rotation.y = pilot.yaw - phase
 	for core in get_overlapping_areas():
 		if core is FlightCore:
-			core.collect()
+			core.collect(pilot)

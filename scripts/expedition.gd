@@ -106,12 +106,21 @@ func break_chain() -> void:
 
 
 func bank_cargo() -> int:
-	var count := cargo
+	return bank_hold(cargo)
+
+
+## Banks one ship's hold out of the crew's combined cargo.
+func bank_hold(count: int) -> int:
+	count = clampi(count, 0, cargo)
 	banked += count
 	total_banked += count
-	cargo = 0
+	cargo -= count
 	score += count * 50
 	return count
+
+
+func drop_hold(count: int) -> void:
+	cargo = maxi(0, cargo - count)
 
 
 func quota_met() -> bool:

@@ -32,6 +32,7 @@ var rng := RandomNumberGenerator.new()
 var visual_rng := RandomNumberGenerator.new()
 var first_pickup := true
 var auto_pause := true
+var crew_size := 1 # Deep Orbit ships; seats after the first are crewmates.
 
 
 func _ready() -> void:
@@ -39,6 +40,9 @@ func _ready() -> void:
 	rng.randomize()
 	if "--unlock-all" in OS.get_cmdline_user_args():
 		profile.enable_preview()
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--crew="):
+			crew_size = clampi(argument.trim_prefix("--crew=").to_int(), 1, DeepFlight.SEATS.size())
 	profile.load_profile()
 	stage = Node2D.new()
 	add_child(stage)

@@ -72,8 +72,8 @@ func render(run: Expedition, pilot, seconds: float, profile: FlightProfile, delt
 	pause_label.text = "P PAUSE / I INVERT Y" if run.route == "deep" else "P PAUSE / F3 VIEW"
 	var sector := run.sector()
 	core_label.text = "%02d / %02d" % [run.banked, sector.quota]
-	cargo_label.text = "CARGO ABOARD  %02d" % run.cargo
-	cargo_label.add_theme_color_override("font_color", UI.GOLD if run.cargo > 0 else UI.MUTED)
+	cargo_label.text = "CARGO ABOARD  %02d" % pilot.cargo_load
+	cargo_label.add_theme_color_override("font_color", UI.GOLD if pilot.cargo_load > 0 else UI.MUTED)
 	var whole := int(ceil(seconds))
 	time_label.text = "%02d:%02d" % [whole / 60, whole % 60]
 	time_label.add_theme_color_override("font_color", Color("ff9690") if seconds < 15 else UI.WHITE)

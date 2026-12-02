@@ -2,7 +2,7 @@ class_name FlightWell
 extends Area3D
 signal consumed(core: FlightCore)
 signal inverted
-var pilot: FlightPilot
+var pilots: Array[FlightPilot] = []
 var radius := 110.0
 var horizon := 12.0
 var inversion := 0.0
@@ -23,15 +23,18 @@ func force_at(point: Vector3) -> Vector3:
 	return offset.normalized() * 44 * maxf(0, 1 - offset.length() / radius) * (-1 if inversion > 0 else 1)
 func _physics_process(delta: float) -> void:
 	inversion = maxf(0, inversion - delta)
-	pilot.external_force += force_at(pilot.position)
+	for ship in pilots:
+		if ship.active:
+			ship.external_force += force_at(ship.position)
 	for body in get_overlapping_bodies():
-		if body == pilot:
-			var normal := position.direction_to(pilot.position)
+		var ship := body as FlightPilot
+		if ship:
+			var normal := position.direction_to(ship.position)
 			if normal.length() < 0.01:
 				normal = Vector3.RIGHT
-			pilot.hit(position)
-			pilot.position = position + normal * (horizon + pilot.hit_radius + 2)
-			pilot.gravity_velocity = normal * 85
+			ship.hit(position)
+			ship.position = position + normal * (horizon + ship.hit_radius + 2)
+			ship.gravity_velocity = normal * 85
 	for actor in get_parent().get_children():
 		if actor is FlightCore and not actor.taken:
 			actor.position += force_at(actor.position) * delta * 0.24
