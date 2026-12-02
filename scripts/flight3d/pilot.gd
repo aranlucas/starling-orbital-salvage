@@ -11,6 +11,8 @@ const TURN_RATE := 1.65
 var active := false
 ## Only the local ship reads keyboard and mouse; crewmates are driven elsewhere.
 var local_control := true
+## State arrives from the machine that flies it; hazards here never touch it.
+var remote := false
 var mouse_captured := false
 var health := 3
 var max_health := 3
@@ -75,7 +77,7 @@ func _input(event: InputEvent) -> void:
 		mouse_rate = mouse_rate.limit_length(1.0)
 
 func _physics_process(delta: float) -> void:
-	if not active:
+	if not active or remote:
 		return
 	cooldown = maxf(0, cooldown - delta)
 	pulse_cooldown = maxf(0, pulse_cooldown - delta)
@@ -130,6 +132,11 @@ func try_pulse() -> void:
 		return
 	pulse_cooldown = pulse_cooldown_max
 	pulse_fired.emit()
+
+## The ship if this machine flies it. Only its owner applies hits and pickups.
+static func flown_here(body: Node) -> FlightPilot:
+	var ship := body as FlightPilot
+	return ship if ship and not ship.remote else null
 
 ## Nearest ship still flying, or null when none is within reach.
 static func nearest(crew: Array[FlightPilot], point: Vector3, reach: float = INF) -> FlightPilot:

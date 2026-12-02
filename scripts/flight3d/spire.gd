@@ -16,7 +16,7 @@ func _ready() -> void:
 	model.position = -(model.basis * ModelAssets.bounds(model).get_center())
 func _physics_process(_delta: float) -> void:
 	for actor in get_parent().get_children():
-		if actor is FlightRock or actor is FlightPilot:
+		if (actor is FlightRock and actor.authority) or (actor is FlightPilot and not actor.remote):
 			var offset: Vector3 = actor.position - position
 			if absf(offset.y) > 75:
 				continue

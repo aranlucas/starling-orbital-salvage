@@ -1,6 +1,6 @@
 class_name FlightLeviathan
 extends Area3D
-signal vent_cracked(point: Vector3)
+signal vent_cracked(point: Vector3, index: int)
 signal core_shed(point: Vector3)
 signal silenced
 var pilots: Array[FlightPilot] = []
@@ -12,6 +12,7 @@ var beam_clock := 6.0
 var beam_lane: FlightLane
 var vents: Array[Area3D] = []
 var model: Node3D
+var authority := true
 func _ready() -> void:
 	position = Vector3(0, 26, -72)
 	collision_layer = 0
@@ -36,6 +37,7 @@ func _ready() -> void:
 		vents.append(vent)
 	beam_lane = FlightLane.new()
 	beam_lane.pilots = pilots
+	beam_lane.authority = authority
 	beam_lane.meteor = false
 	get_parent().add_child.call_deferred(beam_lane)
 func vent_position(index: int) -> Vector3:
@@ -52,30 +54,20 @@ func _physics_process(delta: float) -> void:
 	phase += delta * 0.1
 	position = Vector3(sin(phase) * 85, 26 + sin(phase * 0.7) * 8, -92 + cos(phase) * 20)
 	rotation.y = -phase * 0.35
-	shed_clock -= delta
-	if shed_clock <= 0:
-		shed_clock = 8
-		core_shed.emit(position + Vector3(22, 10, 0))
-	if not is_silenced:
-		beam_clock -= delta
-		if beam_clock <= 0:
-			begin_beam()
+	if authority:
+		shed_clock -= delta
+		if shed_clock <= 0:
+			shed_clock = 8
+			core_shed.emit(position + Vector3(22, 10, 0))
+		if not is_silenced:
+			beam_clock -= delta
+			if beam_clock <= 0:
+				begin_beam()
 	for i in 3:
 		if not cracked[i] and _dashing_through(vents[i]):
-			cracked[i] = true
-			vents[i].visible = false
-			var part := ModelAssets.part(model, "Vent_%d" % i)
-			if part:
-				part.visible = false
-			vent_cracked.emit(vent_position(i))
-			if not false in cracked:
-				is_silenced = true
-				beam_lane.enabled = false
-				beam_lane.warning = 0
-				beam_lane.firing = 0
-				silenced.emit()
+			crack(i)
 	for body in get_overlapping_bodies():
-		var ship := body as FlightPilot
+		var ship := FlightPilot.flown_here(body)
 		if ship:
 			ship.hit(position)
 			var normal := (ship.position - position) / Vector3(11, 6, 42.5)
@@ -86,9 +78,24 @@ func _physics_process(delta: float) -> void:
 			if ship.dash_remaining > 0:
 				ship.dash_remaining = 0
 				ship.velocity = basis.y * (50 if normal.y >= 0 else -50)
+func crack(i: int) -> void:
+	if cracked[i]:
+		return
+	cracked[i] = true
+	vents[i].visible = false
+	var part := ModelAssets.part(model, "Vent_%d" % i)
+	if part:
+		part.visible = false
+	vent_cracked.emit(vent_position(i), i)
+	if not false in cracked:
+		is_silenced = true
+		beam_lane.enabled = false
+		beam_lane.warning = 0
+		beam_lane.firing = 0
+		silenced.emit()
 func _dashing_through(vent: Area3D) -> bool:
 	for body in vent.get_overlapping_bodies():
-		var ship := body as FlightPilot
+		var ship := FlightPilot.flown_here(body)
 		if ship and ship.dash_remaining > 0:
 			return true
 	return false

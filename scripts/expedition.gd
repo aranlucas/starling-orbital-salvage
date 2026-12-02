@@ -26,6 +26,8 @@ const UPGRADES := {
 	"overdrive": {"name": "OVERDRIVE CORE", "tag": "CONTROL", "description": "Linked pickups fire a free ion pulse.\nEvery sixth core; fourth at level 2.", "stat": "Free pulses at chain 6 / 4", "color": Color("a7a0ff")},
 }
 const CHAIN_WINDOW := 4.5
+## What a co-op host shares with its crew; frame, plating and cards stay per player.
+const SHARED := ["route", "sector_index", "sectors_cleared", "cargo", "banked", "score", "chain", "chain_left", "peak_multiplier", "total_banked", "last_bonus"]
 
 var route := "survey"
 var frame := "starling"
@@ -170,6 +172,35 @@ func advance(upgrade: String) -> bool:
 	banked = 0
 	break_chain()
 	return true
+
+
+func shared_state() -> Dictionary:
+	var state := {"upgrades": upgrades.duplicate(), "offers": cached_offers.duplicate()}
+	for key in SHARED:
+		state[key] = get(key)
+	return state
+
+
+func load_shared(state: Dictionary) -> void:
+	for key in SHARED:
+		set(key, state[key])
+	upgrades = state.upgrades.duplicate()
+	cached_offers.assign(state.offers)
+
+
+## The few fields that change mid-sector, streamed many times a second.
+func live_state() -> Array:
+	return [score, cargo, banked, chain, chain_left, peak_multiplier, total_banked]
+
+
+func load_live(state: Array) -> void:
+	score = state[0]
+	cargo = state[1]
+	banked = state[2]
+	chain = state[3]
+	chain_left = state[4]
+	peak_multiplier = state[5]
+	total_banked = state[6]
 
 
 func rank() -> String:

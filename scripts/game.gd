@@ -32,7 +32,8 @@ var rng := RandomNumberGenerator.new()
 var visual_rng := RandomNumberGenerator.new()
 var first_pickup := true
 var auto_pause := true
-var crew_size := 1 # Deep Orbit ships; seats after the first are crewmates.
+var crew_size := 1 # Offline Deep Orbit ships; seats after the first are idle crewmates.
+var session: CrewSession
 
 
 func _ready() -> void:
@@ -44,6 +45,10 @@ func _ready() -> void:
 		if argument.begins_with("--crew="):
 			crew_size = clampi(argument.trim_prefix("--crew=").to_int(), 1, DeepFlight.SEATS.size())
 	profile.load_profile()
+	session = CrewSession.new()
+	session.name = "Session"
+	session.game = self
+	add_child(session)
 	stage = Node2D.new()
 	add_child(stage)
 	arena = ArenaScript.new()
@@ -71,6 +76,14 @@ func _ready() -> void:
 	hud.screens.sound_toggled.connect(_toggle_sound)
 	hud.screens.motion_toggled.connect(_toggle_motion)
 	hud.screens.abandon_pressed.connect(func() -> void: _finish(false, "You returned the ship to port."))
+	hud.screens.session = session
+	hud.screens.host_pressed.connect(func() -> void: session.host())
+	hud.screens.join_pressed.connect(func(address: String) -> void: session.join(address))
+	hud.screens.leave_pressed.connect(session.leave)
+	session.changed.connect(func() -> void:
+		if state in ["menu", "won", "lost"]:
+			_show_screen())
+	session.ended.connect(_on_crew_ended)
 	_build_world()
 	_show_screen()
 
@@ -170,20 +183,30 @@ func _spawn_debris() -> void:
 
 
 func start_mission() -> void:
+	if session.is_client():
+		return
+	session.prune()
 	run = Expedition.new()
 	run.configure(profile, rng.randi())
+	if session.active():
+		run.route = "deep"
 	carried_hull = ShipBuild.maximum_hull(run.upgrades, run.frame, run.plating)
 	first_pickup = true
 	_launch_sector()
 
 
-func _launch_sector() -> void:
+func _launch_sector(jump: String = "") -> void:
 	state = "running"
 	time_left = run.sector_seconds()
 	dock_progress = 0
 	shake = 0
 	_build_world()
 	_show_screen()
+	session.send_launch(jump)
+	_announce_sector()
+
+
+func _announce_sector() -> void:
 	hud.notice("SECTOR %d / %d  ·  %s  ·  Recover and bank %d cores" % [run.sector_index + 1, run.sectors().size(), run.sector().name, run.sector().quota], run.sector().color, 4.0)
 
 
@@ -194,7 +217,9 @@ func _process(delta: float) -> void:
 	if state == "running":
 		time_left = maxf(0, time_left - delta)
 		run.tick(delta)
-		if time_left <= 0:
+		if session.is_client():
+			pass # The host's stream corrects the clock and decides every outcome.
+		elif time_left <= 0:
 			_finish(false, "The sector clock expired before the last delivery.")
 		else:
 			if run.route == "deep":
@@ -245,14 +270,64 @@ func _complete_sector() -> void:
 		_set_active(false)
 		sound.play("win")
 		_show_screen()
+		session.send_cleared()
 
 
 func choose_upgrade(id: String) -> void:
+	if session.is_client():
+		hud.notice("THE HOST INSTALLS THE CREW'S UPGRADE", Color("78f5dd"), 2)
+		return
 	if state != "upgrade" or not run.advance(id):
 		return
-	carried_hull = mini(carried_hull + 1 + (1 if id == "hull" else 0), ShipBuild.maximum_hull(run.upgrades, run.frame, run.plating))
+	_repair_for_jump(id)
 	sound.play("upgrade")
-	_launch_sector()
+	_launch_sector(id)
+
+
+func _repair_for_jump(id: String) -> void:
+	carried_hull = mini(carried_hull + 1 + (1 if id == "hull" else 0), ShipBuild.maximum_hull(run.upgrades, run.frame, run.plating))
+
+
+# A crewmate follows the host's expedition; its hull and frame stay its own.
+func join_sector(run_state: Dictionary, seconds: float, jump: String) -> void:
+	run = Expedition.new()
+	run.load_shared(run_state)
+	run.frame = profile.selected_frame
+	run.plating = profile.owns("plating")
+	if run.sector_index == 0:
+		carried_hull = ShipBuild.maximum_hull(run.upgrades, run.frame, run.plating)
+		first_pickup = true
+	else:
+		_repair_for_jump(jump)
+		sound.play("upgrade")
+	state = "running"
+	time_left = seconds
+	dock_progress = 0
+	_build_world()
+	_show_screen()
+	_announce_sector()
+
+
+func crew_cleared(run_state: Dictionary) -> void:
+	if state != "running":
+		return
+	run.load_shared(run_state)
+	carried_hull = pilot.health
+	state = "upgrade"
+	_set_active(false)
+	sound.play("win")
+	_show_screen()
+
+
+func crew_finished(won: bool, reason: String, run_state: Dictionary) -> void:
+	run.load_shared(run_state)
+	_finish(won, reason)
+
+
+func _on_crew_ended(reason: String) -> void:
+	if state != "menu":
+		return_to_roost()
+	hud.notice(reason.to_upper(), Color("ffaaa0"), 4)
 
 
 func _on_core_collected(core: SalvageCore) -> void:
@@ -332,6 +407,7 @@ func _finish(won: bool, reason: String = "") -> void:
 		effects.burst(BEACON, Color("78f5dd"), 80)
 	sound.play("win" if won else "lose")
 	hud.screens.present(state, run, profile, reason)
+	session.send_finished(won, reason)
 
 
 func _set_active(enabled: bool) -> void:
@@ -349,6 +425,8 @@ func _show_screen() -> void:
 
 
 func _primary_action() -> void:
+	if session.is_client():
+		return
 	if state == "paused":
 		_toggle_pause()
 	elif state in ["menu", "won", "lost"]:
@@ -356,7 +434,7 @@ func _primary_action() -> void:
 
 
 func _toggle_pause() -> void:
-	if not state in ["running", "paused"]:
+	if session.active() or not state in ["running", "paused"]:
 		return
 	state = "running" if state == "paused" else "paused"
 	_set_active(state == "running")
@@ -383,6 +461,8 @@ func _notification(what: int) -> void:
 			flight.pilot.mouse_captured = false
 		if auto_pause and state == "running" and is_instance_valid(pilot):
 			_toggle_pause()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN and session.active() and state == "running" and run.route == "deep":
+		_set_active(true) # Co-op never pauses; recapture the mouse on return.
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
@@ -414,7 +494,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_H:
 			if state in ["won", "lost"]:
 				return_to_roost()
-		KEY_L, KEY_B, KEY_T, KEY_Q, KEY_F, KEY_SPACE, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT:
+		KEY_L, KEY_B, KEY_T, KEY_C, KEY_Q, KEY_F, KEY_SPACE, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT:
 			if state == "menu":
 				hud.screens.hub_key(key, profile)
 		KEY_1, KEY_2, KEY_3:

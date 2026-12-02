@@ -19,6 +19,7 @@ def check(project: Path) -> None:
         ["--script", "tests/profile_reliability_test.gd"],
         ["--script", "tests/smoke_test.gd"],
         ["--script", "tests/flight3d_test.gd"],
+        ["--script", "tests/coop_test.gd"],
     ]:
         command = [godot, "--headless", "--path", str(project), *arguments]
         print("Running: " + " ".join(command), flush=True)
