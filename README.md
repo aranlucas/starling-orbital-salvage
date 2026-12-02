@@ -23,6 +23,8 @@ The game needs no addons, services, export templates, or runtime Blender install
 godot --path .
 # Separate temporary profile: all unlocks and 5000 Scrap, real save untouched.
 godot --path . -- --unlock-all
+# Deep Orbit with 2–4 ships. Crewmates idle until networked co-op lands.
+godot --path . -- --crew=2
 ```
 
 | Control | Action |

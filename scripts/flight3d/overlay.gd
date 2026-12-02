@@ -8,6 +8,7 @@ var damage_origin := Vector3.ZERO
 const GOLD := Color("f3c77b")
 const MINT := Color("78f5dd")
 const RED := Color("ff9887")
+const CREW := Color("8caeff")
 const RADAR := Vector2(640, 655)
 var occupied_markers: Array[Rect2] = []
 var font: Font
@@ -62,6 +63,9 @@ func _draw() -> void:
 	draw_line(Vector2(647, 350), Vector2(651, 350), Color(MINT, 0.5))
 	var destination := flight.navigation_target()
 	marker(Vector3.ZERO, ("DOCK  %d m / BANK" if destination == Vector3.ZERO else "DOCK  %d m") % pilot.position.length(), MINT, true)
+	for ship in flight.pilots:
+		if ship != pilot and ship.active:
+			marker(ship.position, "CREW  %d m" % pilot.position.distance_to(ship.position), CREW)
 	var cores := flight.cores()
 	cores.sort_custom(func(a: FlightCore, b: FlightCore) -> bool: return a.position.distance_squared_to(pilot.position) < b.position.distance_squared_to(pilot.position))
 	for i in mini(3, cores.size()):
@@ -142,6 +146,9 @@ func radar_blip(point: Vector3, color: Color, radius: float) -> void:
 
 func _radar_entries() -> Array[Dictionary]:
 	var contacts: Array[Dictionary] = [{"point": Vector3.ZERO, "color": MINT, "radius": 4.0}]
+	for ship in flight.pilots:
+		if ship != flight.pilot and ship.active:
+			contacts.append({"point": ship.position, "color": CREW, "radius": 3.0})
 	for actor in flight.actors.get_children():
 		if actor is FlightCore and not actor.taken:
 			contacts.append({"point": actor.position, "color": GOLD, "radius": 2.5})

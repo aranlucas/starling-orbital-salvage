@@ -2,8 +2,9 @@ class_name FlightLane
 extends Area3D
 ## Shared volumetric meteor/beam warning and damage volume.
 signal warned
-signal deflected(point: Vector3, points: int)
-var pilot: FlightPilot
+signal deflected(point: Vector3, points: int, by: FlightPilot)
+var pilots: Array[FlightPilot] = []
+var volley := 0
 var lane_start := Vector3.ZERO
 var lane_end := Vector3.ZERO
 var warning := 0.0
@@ -52,15 +53,16 @@ func _physics_process(delta: float) -> void:
 	elif firing > 0:
 		firing = maxf(0, firing - delta)
 		for body in get_overlapping_bodies():
-			if body == pilot and pilot.position.length() > 20:
-				if meteor and pilot.dash_remaining > 0:
-					deflected.emit(pilot.position, 100)
+			var ship := body as FlightPilot
+			if ship and ship.position.length() > 20:
+				if meteor and ship.dash_remaining > 0:
+					deflected.emit(ship.position, 100, ship)
 					firing = 0
 				else:
-					pilot.hit(lane_start)
+					ship.hit(lane_start)
 	elif meteor and enabled and cycle <= 0:
 		var direction := Vector3(1, 0.15, -0.45).normalized()
-		var target := pilot.position
+		var target := _next_target()
 		if target.length() < 25:
 			target += Vector3(0, 35, -30)
 		begin(target - direction * 180, target + direction * 180)
@@ -69,7 +71,14 @@ func _physics_process(delta: float) -> void:
 	model.visible = meteor and firing > 0
 	if model.visible:
 		model.position = lane_start.lerp(lane_end, 1 - firing / 0.6)
+## Meteors take turns between the ships still flying.
+func _next_target() -> Vector3:
+	var crew := pilots.filter(func(ship: FlightPilot) -> bool: return ship.active)
+	if crew.is_empty():
+		return Vector3.ZERO
+	volley += 1
+	return crew[(volley - 1) % crew.size()].position
 func receive_pulse(origin: Vector3, reach: float) -> void:
 	if meteor and firing > 0 and model.position.distance_to(origin) < reach + 4:
 		firing = 0
-		deflected.emit(model.position, 100)
+		deflected.emit(model.position, 100, null)

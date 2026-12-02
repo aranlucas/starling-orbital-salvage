@@ -1,7 +1,6 @@
 class_name FlightRock
 extends Area3D
-signal shattered(point: Vector3, points: int)
-var pilot: FlightPilot
+signal shattered(point: Vector3, points: int, by: FlightPilot)
 var radius := 3.5
 var velocity := Vector3.ZERO
 var spin := Vector3(0.15, 0.2, 0.1)
@@ -23,13 +22,14 @@ func _physics_process(delta: float) -> void:
 		position = position.normalized() * (radius + 20.1)
 		velocity = position.normalized() * maxf(8, velocity.length())
 	for body in get_overlapping_bodies():
-		if body == pilot and not gone:
-			if pilot.dash_remaining > 0:
+		var ship := body as FlightPilot
+		if ship and not gone:
+			if ship.dash_remaining > 0:
 				gone = true
-				shattered.emit(position, 75)
+				shattered.emit(position, 75, ship)
 				queue_free()
 			else:
-				pilot.hit(position)
+				ship.hit(position)
 func receive_pulse(origin: Vector3, reach: float) -> void:
 	if position.distance_to(origin) < reach + radius:
 		velocity = origin.direction_to(position) * 36
