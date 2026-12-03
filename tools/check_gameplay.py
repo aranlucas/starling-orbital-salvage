@@ -17,9 +17,10 @@ def check(project: Path) -> None:
     for arguments in [
         ["--editor", "--quit"],
         ["--script", "tests/profile_reliability_test.gd"],
-        ["--script", "tests/smoke_test.gd"],
-        ["--script", "tests/flight3d_test.gd"],
-        ["--script", "tests/coop_test.gd"],
+        # Exercise the normal 60 Hz physics ticks without sleeping between frames.
+        ["--fixed-fps", "60", "--script", "tests/smoke_test.gd"],
+        ["--fixed-fps", "60", "--script", "tests/flight3d_test.gd"],
+        ["--fixed-fps", "60", "--script", "tests/coop_test.gd"],
     ]:
         command = [godot, "--headless", "--path", str(project), *arguments]
         print("Running: " + " ".join(command), flush=True)
