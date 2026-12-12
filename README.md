@@ -187,8 +187,13 @@ The scanner at bottom center flattens horizontal distance into an ellipse and
 uses vertical stalks for relative altitude. Gold is salvage, mint is the dock,
 grey is rock, red is a sentry/Leviathan and violet is the well. The three nearest
 cores and dock have directional indicators; the dock always includes metres.
-The recommended waypoint and nearest-core bracket guide collection. Sentry laser
-lines and translucent amber meteor/beam cylinders telegraph danger; threats behind
+With cargo aboard, your brackets switch from gold salvage to the mint dock
+when you have four cores, the crew has enough for quota, or you’re within 40m
+of home. **RELEASE THRUST** signals when you can coast into the 10m field.
+Stay inside until the transfer bar fills. The countdown accounts for Ballast
+Dampers and shows only your ship’s delivery in co-op.
+
+Sentry laser lines and translucent amber meteor/beam cylinders telegraph danger; threats behind
 the camera produce an amber warning ring. A red arc points toward incoming damage.
 Beyond 185m, a boundary warning and increasing inward force guide the ship home;
 210m is an emergency safety limit. Rocks bounce at the spherical boundary.
@@ -236,8 +241,8 @@ helper checks `ResourceLoader.exists()` and falls back to an existing GLB or
 primitive if expansion assets have not been imported. Child-node lookups tolerate
 import suffixes. Automatic `.blend` import is disabled.
 [Art notes](assets/ART_NOTES.md) describe the Blender construction and imagery.
-The optional `tools/build_models.py` and `tools/build_deep_orbit_models.py`
-regenerate the art; Blender is never needed to play.
+The optional `tools/build_models.py`, `tools/build_deep_orbit_models.py` and
+`tools/build_orbital_dock.py` regenerate the art. Blender is never needed to play.
 
 ## Verification
 

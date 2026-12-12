@@ -9,19 +9,67 @@ const GOLD := Color("f3c77b")
 const MINT := Color("78f5dd")
 const RED := Color("ff9887")
 const CREW := Color("8caeff")
+const BACKDROP := Color(0.025, 0.06, 0.085, 0.94)
 const RADAR := Vector2(640, 655)
 var occupied_markers: Array[Rect2] = []
 var font: Font
+var dock_hint: Label
+var dock_bar: ProgressBar
 func _ready() -> void:
 	font = ThemeDB.fallback_font
+	dock_hint = FlightUI.label(self, "", Vector2(484, 252), 13, MINT)
+	dock_hint.size = Vector2(312, 36)
+	dock_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	dock_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	dock_hint.add_theme_stylebox_override("normal", FlightUI.box(BACKDROP, 6, Color("34505a")))
+	dock_bar = FlightUI.bar(dock_hint, Rect2(8, 31, 296, 3), MINT)
+	dock_hint.hide()
 func _process(delta: float) -> void:
 	damage_left = maxf(0, damage_left - delta)
+	_update_dock_hint()
 	queue_redraw()
+
+func _update_dock_hint() -> void:
+	var pilot := flight.pilot
+	# Give a loaded ship roughly a second of guidance on a cruise approach.
+	dock_hint.visible = pilot.active and pilot.cargo_load > 0 and pilot.position.length() <= 40
+	if not dock_hint.visible:
+		return
+	var inside := pilot.position.length() < DeepFlight.DOCK_RADIUS
+	var duration: float = flight.game.run.bank_seconds()
+	var progress := pilot.bank_progress if inside else 0.0
+	dock_bar.visible = inside
+	dock_bar.value = progress
+	var remaining := ceilf(duration * (1 - progress) * 10) / 10
+	var action := "BANKING" if inside else "ENTER %d m RING" % DeepFlight.DOCK_RADIUS
+	var thrust := Input.get_vector("flight_left", "flight_right", "flight_thrust", "flight_brake")
+	if pilot.dash_remaining <= 0 and (inside or _can_coast_in(pilot)):
+		if not thrust.is_zero_approx():
+			action = "RELEASE THRUST"
+		elif not inside:
+			action = "COASTING"
+	dock_hint.text = "%s   /   STAY INSIDE   %.1f s" % [action, remaining]
+
+func _can_coast_in(pilot: FlightPilot) -> bool:
+	# Thrust decelerates uniformly on release. Allow for drift during braking
+	# and leave a metre of clearance for the discrete physics steps.
+	var brake_time := pilot.velocity.length() / FlightPilot.ACCELERATION
+	var stop := pilot.position + (pilot.velocity * 0.5 + pilot.gravity_velocity) * brake_time
+	return stop.length() < DeepFlight.DOCK_RADIUS - 1
+
+func _recommends_dock(cores: Array[FlightCore]) -> bool:
+	var pilot := flight.pilot
+	var run: Expedition = flight.game.run
+	return pilot.active and pilot.cargo_load > 0 and (
+		dock_hint.visible or cores.is_empty() or pilot.cargo_load >= 4
+		or run.cargo + run.banked >= int(run.sector().quota)
+	)
+
 func label_at(point: Vector2, text: String, color: Color, size_px: int = 11) -> void:
 	draw_string(font, point, text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px, color)
 func marker(point: Vector3, text: String, color: Color, force_label: bool = false) -> void:
 	var camera := flight.chase.camera
-	var screen := camera.unproject_position(point)
+	var screen: Vector2
 	var on_screen := not is_offscreen(point)
 	if not on_screen:
 		var relative := camera.to_local(point)
@@ -36,9 +84,11 @@ func marker(point: Vector3, text: String, color: Color, force_label: bool = fals
 		var tangent := direction.orthogonal()
 		draw_colored_polygon(PackedVector2Array([screen + direction * 9, screen - direction * 6 + tangent * 5, screen - direction * 6 - tangent * 5]), color)
 	else:
+		screen = camera.unproject_position(point)
 		draw_polyline(PackedVector2Array([screen + Vector2(0, -8), screen + Vector2(7, 0), screen + Vector2(0, 8), screen + Vector2(-7, 0), screen + Vector2(0, -8)]), color, 1.5, true)
 	if not on_screen or force_label:
-		var label_point := Vector2(clampf(screen.x + 13, 60, 1090), screen.y + 4)
+		var offset := 25 if color == MINT else 13
+		var label_point := Vector2(clampf(screen.x + offset, 60, 1090), screen.y + 4)
 		var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 11).x
 		var rect := Rect2(label_point - Vector2(0, 12), Vector2(width + 8, 16))
 		for attempt in 10:
@@ -50,6 +100,8 @@ func marker(point: Vector3, text: String, color: Color, force_label: bool = fals
 				break
 			rect.position.y -= 18
 		occupied_markers.append(rect)
+		if color == MINT:
+			draw_rect(Rect2(rect.position - Vector2(4, 0), rect.size), BACKDROP)
 		label_at(rect.position + Vector2(0, 12), text, color)
 func _draw() -> void:
 	if flight == null or not is_instance_valid(flight.pilot) or flight.game.state != "running":
@@ -61,25 +113,27 @@ func _draw() -> void:
 	draw_arc(Vector2(640, 350), 5, 0, TAU, 20, Color(MINT, 0.5), 1, true)
 	draw_line(Vector2(629, 350), Vector2(633, 350), Color(MINT, 0.5))
 	draw_line(Vector2(647, 350), Vector2(651, 350), Color(MINT, 0.5))
-	var destination := flight.navigation_target()
-	marker(Vector3.ZERO, ("DOCK  %d m / BANK" if destination == Vector3.ZERO else "DOCK  %d m") % pilot.position.length(), MINT, true)
+	var cores := flight.cores()
+	var banking := _recommends_dock(cores)
+	if dock_hint.visible:
+		occupied_markers.append(dock_hint.get_rect())
+	marker(Vector3.ZERO, ("DOCK  %d m / BANK" if banking else "DOCK  %d m") % ceili(pilot.position.length()), MINT, true)
 	for ship in flight.pilots:
 		if ship != pilot and ship.active:
 			marker(ship.position, "CREW  %d m" % pilot.position.distance_to(ship.position), CREW)
-	var cores := flight.cores()
 	cores.sort_custom(func(a: FlightCore, b: FlightCore) -> bool: return a.position.distance_squared_to(pilot.position) < b.position.distance_squared_to(pilot.position))
 	for i in mini(3, cores.size()):
-		marker(cores[i].position, ("RECOVER %d m" if i == 0 and destination != Vector3.ZERO else "%d m") % pilot.position.distance_to(cores[i].position), GOLD, i == 0 and destination != Vector3.ZERO)
-	if not cores.is_empty():
-		var target: Vector3 = cores[0].position
-		if not camera.is_position_behind(target):
+		marker(cores[i].position, ("RECOVER %d m" if i == 0 and not banking else "%d m") % pilot.position.distance_to(cores[i].position), GOLD, i == 0 and not banking)
+	if banking or not cores.is_empty():
+		var target := Vector3.ZERO if banking else cores[0].position
+		var accent := MINT if banking else GOLD
+		if not is_offscreen(target):
 			var point := camera.unproject_position(target)
-			if Rect2(60, 145, 1160, 420).has_point(point):
-				for side in [-1, 1]:
-					for vertical in [-1, 1]:
-						var corner := point + Vector2(side, vertical) * 18
-						draw_line(corner, corner - Vector2(side * 8, 0), GOLD, 2)
-						draw_line(corner, corner - Vector2(0, vertical * 8), GOLD, 2)
+			for side in [-1, 1]:
+				for vertical in [-1, 1]:
+					var corner := point + Vector2(side, vertical) * 18
+					draw_line(corner, corner - Vector2(side * 8, 0), accent, 2)
+					draw_line(corner, corner - Vector2(0, vertical * 8), accent, 2)
 	for actor in flight.actors.get_children():
 		var danger := false
 		var source := Vector3.ZERO
@@ -120,9 +174,6 @@ func _draw() -> void:
 	label_at(Vector2(72, 687), "ALT %+04d m   /   ZONE %03d m" % [pilot.position.y, pilot.position.length()], Color("8da9b6"))
 	label_at(Vector2(1010, 664), "CHASE / FREE FLIGHT", Color("8da9b6"))
 	label_at(Vector2(1010, 685), "Y: INVERTED" if pilot.invert_y else "Y: NORMAL", MINT)
-	if flight.game.dock_progress > 0:
-		draw_arc(Vector2(640, 350), 34, -PI / 2, -PI / 2 + TAU * flight.game.dock_progress, 48, MINT, 3, true)
-		label_at(Vector2(585, 402), "BANKING CARGO", MINT)
 func _draw_radar() -> void:
 	var outline := PackedVector2Array()
 	for i in 65:

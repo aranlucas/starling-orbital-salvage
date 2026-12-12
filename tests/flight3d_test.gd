@@ -173,7 +173,7 @@ func _run() -> void:
 	# Dock progress updates in the game's idle callback.
 	await create_timer(0).timeout
 	_check(game.dock_progress == 0, "Leaving the 10m dock resets banking")
-	await _dock()
+	await _fly_home()
 	_check(game.run.banked == 2 and game.run.cargo == 0, "Partial 3D deliveries bank correctly")
 	await _collect()
 	await _dock()
@@ -209,6 +209,31 @@ func _run() -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(profile_path))
 	print("STARLING FREE FLIGHT TEST: %d/%d checks passed" % [checks - failures, checks])
 	quit(1 if failures else 0)
+func _fly_home() -> void:
+	# Keep real desktop mouse motion from steering this straight approach.
+	pilot.mouse_captured = false
+	pilot.steering = Vector2.ZERO
+	pilot.mouse_rate = Vector2.ZERO
+	pilot.yaw = 0
+	pilot.pitch = 0
+	pilot.position = Vector3(0, 0, 35)
+	_event_key(KEY_W, true)
+	var hint := flight.scanner.dock_hint
+	for i in 90:
+		await physics_frame
+		if hint.visible and "RELEASE THRUST" in hint.text:
+			break
+	_event_key(KEY_W, false)
+	_check(hint.visible and "RELEASE THRUST" in hint.text and pilot.position.z > 10, "A partial load gets a release cue before entering the ring")
+	await create_timer(0.45).timeout
+	_check(hint.visible and "BANKING" in hint.text and pilot.velocity.is_zero_approx(), "Releasing thrust at the cue stops the ship inside the dock")
+	await create_timer(0.7).timeout
+	_check(not hint.visible, "Dock guidance clears after delivery")
+	# Sample after a straight approach so steering lag has settled.
+	var offset := pilot.to_local(flight.chase.camera.global_position)
+	_check(offset.distance_to(Vector3(0, 3.4, 12)) < 0.1, "Clear flight keeps the chase camera 3.4 m above and 12 m behind the ship (got %s)" % offset)
+	pilot.mouse_captured = true
+
 func _test_scanner() -> void:
 	pilot.position = Vector3(0, 0, 50)
 	pilot.pitch = 0
@@ -429,6 +454,9 @@ func _test_cards() -> void:
 	pilot.gravity_velocity = Vector3.ZERO
 	game.run.cargo = 2
 	pilot.cargo_load = 2
+	pilot.position = Vector3(0, 0, 25)
+	await create_timer(0).timeout
+	_check(flight.scanner.dock_hint.visible and "0.3 s" in flight.scanner.dock_hint.text, "Ballast level two advertises the shorter hold on approach")
 	pilot.position = Vector3.ZERO
 	await create_timer(0.36).timeout
 	_check(game.run.cargo == 0 and game.run.banked == 2, "Ballast level two banks in 0.3 seconds in 3D")

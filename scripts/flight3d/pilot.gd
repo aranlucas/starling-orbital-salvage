@@ -6,6 +6,7 @@ signal destroyed
 signal dashed
 signal pulse_fired
 const SPEED := 38.0
+const ACCELERATION := 100.0
 const DASH_SPEED := 110.0
 const TURN_RATE := 1.65
 var active := false
@@ -102,7 +103,7 @@ func _physics_process(delta: float) -> void:
 		strafe = Input.get_axis("flight_left", "flight_right")
 	var load_factor := maxf(0.82, 1 - cargo_load * 0.018 * cargo_drag)
 	var target := (-basis.z * thrust * (0.2 if thrust < 0 else 1.0) + basis.x * strafe * 0.65).limit_length() * SPEED * speed_multiplier * load_factor
-	velocity = dash_direction * DASH_SPEED if dash_remaining > 0 else velocity.move_toward(target, delta * 100)
+	velocity = dash_direction * DASH_SPEED if dash_remaining > 0 else velocity.move_toward(target, delta * ACCELERATION)
 	boundary_warning = position.length() > 185
 	if boundary_warning:
 		external_force -= position.normalized() * (35 + maxf(0, position.length() - 185) * 8)
