@@ -197,6 +197,7 @@ func _run() -> void:
 	await _capture("victory")
 	await _test_cards()
 	await _test_crew()
+	await _test_dock_disconnect()
 	if "--benchmark" in OS.get_cmdline_user_args():
 		await _measure_performance()
 	game.return_to_roost()
@@ -466,16 +467,20 @@ func _test_cards() -> void:
 		var data: Dictionary = FlightProfile.FRAMES[frame]
 		_check(ship.max_health == int(data.hull) + 1 and is_equal_approx(ship.speed_multiplier, float(data.speed)) and is_equal_approx(ship.hit_radius, float(data.radius) / 10), "%s preserves frame hull, speed and hitbox in metres" % frame.to_upper())
 		ship.free()
-func _test_crew() -> void:
+func _start_crew() -> FlightPilot:
 	game.crew_size = 2
 	game.start_mission()
 	for id in game.run.upgrades:
 		game.run.upgrades[id] = 0
 	game._launch_sector()
+	game.crew_size = 1
 	_sync()
 	_freeze()
 	var mate: FlightPilot = flight.pilots[1]
 	mate.invulnerability = 999
+	return mate
+func _test_crew() -> void:
+	var mate := _start_crew()
 	_check(flight.pilots.size() == 2 and mate.active and not mate.local_control and pilot.local_control, "A two-ship crew flies one local ship and one crewmate")
 	var start := pilot.position
 	var mate_start := mate.position
@@ -527,7 +532,30 @@ func _test_crew() -> void:
 	pilot.health = 1
 	pilot.hit()
 	_check(game.state == "lost", "The expedition fails once every ship is lost")
-	game.crew_size = 1
+func _test_dock_disconnect() -> void:
+	var mate := _start_crew()
+	await _collect(1)
+	for i in 2:
+		mate.position = flight.cores()[0].position
+		await _steps(4)
+	pilot.position = Vector3(4, 0, 0)
+	mate.position = Vector3(-4, 0, 0)
+	await _steps(8)
+	var score: int = game.run.score
+	_check(pilot.bank_progress > 0 and mate.bank_progress > 0 and pilot.cargo_load == 1 and mate.cargo_load == 2, "Both loaded ships start banking")
+	flight.crew_lost(1)
+	await _key(KEY_P)
+	await create_timer(game.run.bank_seconds()).timeout
+	_check(game.state == "paused" and game.run.score == score and game.run.banked == 0 and game.run.cargo == 1 and pilot.cargo_load == 1 and mate.cargo_load == 0, "A disconnect removes only the departing hold and pause prevents a payout")
+	await _key(KEY_P)
+	await create_timer(2 * game.run.bank_seconds()).timeout
+	_check(game.run.score == score + 50 and game.run.banked == 1 and game.run.cargo == 0 and pilot.cargo_load == 0, "The survivor banks once even after two dock intervals")
+	var start := pilot.position
+	await _hold(KEY_W, 0.3)
+	_check(pilot.position.distance_to(start) > 3 and not mate.active, "Resume restores thrust only to the survivor")
+	await _collect()
+	await _dock()
+	_check(game.state == "upgrade" and game.run.banked == 9, "The survivor can recover the lost cores and deliver all nine Shelf cores (state %s, banked %d, held %d, loose %d)" % [game.state, game.run.banked, game.run.cargo, flight.cores().size()])
 func _measure_performance() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
