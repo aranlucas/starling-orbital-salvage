@@ -273,6 +273,20 @@ func _test_spires() -> void:
 	rock.velocity = Vector3(-10, 0, 0)
 	await _steps(3)
 	_check(rock.velocity.x > 0, "Drifting rocks bounce off spires")
+	# A rock can join or leave an already running sector.
+	var newcomer := FlightRock.new()
+	newcomer.position = spire.position + Vector3(7, 0, 0)
+	newcomer.velocity = Vector3.LEFT * 10
+	flight.actors.add_child(newcomer)
+	newcomer.set_physics_process(false)
+	await _steps(2)
+	_check(newcomer.velocity.x > 0, "Spires bounce rocks added during flight")
+	flight.actors.remove_child(newcomer)
+	newcomer.position = spire.position + Vector3(7, 0, 0)
+	newcomer.velocity = Vector3.LEFT * 10
+	await _steps(2)
+	_check(newcomer.velocity.x < 0, "Spires ignore rocks removed from flight")
+	newcomer.free()
 	var clear := true
 	for core in flight.cores():
 		for tower in _actors(FlightSpire):
