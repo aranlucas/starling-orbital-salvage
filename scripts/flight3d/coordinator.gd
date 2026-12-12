@@ -190,16 +190,21 @@ func _process(delta: float) -> void:
 	dock_field.set_shader_parameter("progress", 0.0 if pilot.reduced_motion else game.dock_progress)
 ## Each ship banks its own hold; the HUD shows the local ship's progress.
 func update_dock(delta: float) -> void:
+	if game.state != "running":
+		return
+	var delivered := false
 	for ship in pilots:
-		if game.state != "running":
-			break
 		if ship.active and ship.cargo_load > 0 and ship.position.length() < DOCK_RADIUS:
 			ship.bank_progress = minf(1, ship.bank_progress + delta / game.run.bank_seconds())
 			if ship.bank_progress >= 1:
 				_bank(ship)
+				delivered = true
 		else:
 			ship.bank_progress = 0
 	game.dock_progress = pilot.bank_progress
+	# Settle every hold ready this frame before the landing freezes the crew.
+	if delivered and game.run.quota_met():
+		game._complete_sector()
 func _bank(ship: FlightPilot) -> void:
 	var count: int = game.run.bank_hold(ship.cargo_load)
 	ship.cargo_load = 0
@@ -207,8 +212,6 @@ func _bank(ship: FlightPilot) -> void:
 	_cue("dock")
 	var cargo := "1 CORE" if count == 1 else "%d CORES" % count
 	_say("%s BANKED / +%d" % [cargo, count * 50], Color("78f5dd"), 2)
-	if game.run.quota_met():
-		game._complete_sector()
 func cores() -> Array[FlightCore]:
 	var result: Array[FlightCore] = []
 	for actor in actors.get_children():
