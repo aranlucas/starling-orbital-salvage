@@ -4,6 +4,7 @@ extends Node3D
 ## `pilot` is this machine's ship: camera, scanner and HUD follow it.
 ## In co-op the host simulates the world; a crewmate's world is puppets it
 ## streams, and their pickups and shatters are claims the host resolves.
+const DOCK_RADIUS := 10.0
 const SEATS := [Vector3(0, 3, 12), Vector3(8, 3, 12), Vector3(-8, 3, 12), Vector3(0, 9, 12)]
 var game: Node
 var actors: Node3D
@@ -13,7 +14,7 @@ var chase: FlightCamera
 var scanner: FlightScanner
 var dressing: FlightDressing
 var dock: Area3D
-var dock_ring: MeshInstance3D
+var dock_field: ShaderMaterial
 var pulse_ring: MeshInstance3D
 var pulse_rings: Array[MeshInstance3D] = []
 var pulse_origin := Vector3.ZERO
@@ -74,14 +75,9 @@ func build() -> void:
 	dock = Area3D.new()
 	dock.collision_layer = 0
 	dock.collision_mask = 1
-	FlightVisuals.sphere_shape(dock, 10)
+	FlightVisuals.sphere_shape(dock, DOCK_RADIUS)
 	add_child(dock)
-	var beacon := ModelAssets.model("dock_beacon", "energy_core")
-	beacon.scale = Vector3.ONE * 4
-	dock.add_child(beacon)
-	dock_ring = FlightVisuals.ring(dock, 10, Color("78f5dd"))
-	var vertical := FlightVisuals.ring(dock, 10, Color("497e78"))
-	vertical.rotation.z = PI / 2
+	dock_field = FlightVisuals.dock_cradle(dock, DOCK_RADIUS)
 	pulse_rings.clear()
 	for i in 3:
 		var ring := FlightVisuals.ring(actors, 1, Color("b1a0ff"))
@@ -191,13 +187,13 @@ func _process(delta: float) -> void:
 			ring.mesh.outer_radius = size + 0.08
 			ring.position = pulse_origin
 			ring.material_override.albedo_color = Color(0.69, 0.66, 1, pulse_left / 0.6)
-	dock_ring.scale = Vector3.ONE * (1 + game.dock_progress * 0.08)
+	dock_field.set_shader_parameter("progress", 0.0 if pilot.reduced_motion else game.dock_progress)
 ## Each ship banks its own hold; the HUD shows the local ship's progress.
 func update_dock(delta: float) -> void:
 	for ship in pilots:
 		if game.state != "running":
 			break
-		if ship.active and ship.cargo_load > 0 and ship.position.length() < 10:
+		if ship.active and ship.cargo_load > 0 and ship.position.length() < DOCK_RADIUS:
 			ship.bank_progress = minf(1, ship.bank_progress + delta / game.run.bank_seconds())
 			if ship.bank_progress >= 1:
 				_bank(ship)
@@ -209,7 +205,8 @@ func _bank(ship: FlightPilot) -> void:
 	ship.cargo_load = 0
 	ship.bank_progress = 0
 	_cue("dock")
-	_say("%d CORES BANKED / +%d" % [count, count * 50], Color("78f5dd"), 2)
+	var cargo := "1 CORE" if count == 1 else "%d CORES" % count
+	_say("%s BANKED / +%d" % [cargo, count * 50], Color("78f5dd"), 2)
 	if game.run.quota_met():
 		game._complete_sector()
 func cores() -> Array[FlightCore]:
@@ -218,17 +215,6 @@ func cores() -> Array[FlightCore]:
 		if actor is FlightCore and not actor.taken:
 			result.append(actor)
 	return result
-func navigation_target() -> Vector3:
-	if pilot.cargo_load >= 4 or game.run.cargo + game.run.banked >= int(game.run.sector().quota):
-		return Vector3.ZERO
-	var nearest := Vector3.ZERO
-	var distance := INF
-	for core in cores():
-		var next := core.position.distance_squared_to(pilot.position)
-		if next < distance:
-			distance = next
-			nearest = core.position
-	return nearest
 func safe_point() -> Vector3:
 	for attempt in 100:
 		var angle: float = game.rng.randf() * TAU

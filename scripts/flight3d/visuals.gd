@@ -44,6 +44,30 @@ static func aim_cylinder(node: MeshInstance3D, start: Vector3, finish: Vector3) 
 		node.rotate_object_local(Vector3.RIGHT, PI / 2)
 		node.scale = Vector3(1, direction.length(), 1)
 
+static func dock_cradle(dock: Node3D, radius: float) -> ShaderMaterial:
+	var cradle := ModelAssets.model("orbital_dock", "dock_beacon")
+	# Approaching from below can put a gantry between the ship and camera.
+	# Fade only the foreground surfaces and leave shared imported materials alone.
+	for mesh: MeshInstance3D in cradle.find_children("*", "MeshInstance3D"):
+		for i in mesh.mesh.get_surface_count():
+			var finish := mesh.get_active_material(i).duplicate() as BaseMaterial3D
+			finish.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER
+			finish.distance_fade_min_distance = 9.0
+			finish.distance_fade_max_distance = 12.5
+			mesh.set_surface_override_material(i, finish)
+	dock.add_child(cradle)
+	var shell := MeshInstance3D.new()
+	var sphere := SphereMesh.new()
+	sphere.radius = radius
+	sphere.height = radius * 2
+	shell.mesh = sphere
+	var dock_field := ShaderMaterial.new()
+	dock_field.shader = preload("res://scripts/flight3d/dock_field.gdshader")
+	shell.material_override = dock_field
+	shell.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	dock.add_child(shell)
+	return dock_field
+
 static func environment(parent: Node3D) -> void:
 	var env := WorldEnvironment.new()
 	var settings := Environment.new()
@@ -71,12 +95,12 @@ static func environment(parent: Node3D) -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-38, -32, 0)
 	sun.light_color = Color("fff0da")
-	sun.light_energy = 1.05
+	sun.light_energy = 0.69
 	sun.shadow_enabled = true
 	sun.directional_shadow_max_distance = 220
 	parent.add_child(sun)
 	var fill := DirectionalLight3D.new()
 	fill.rotation_degrees = Vector3(32, 145, 0)
 	fill.light_color = Color("78cbbf")
-	fill.light_energy = 0.35
+	fill.light_energy = 0.28
 	parent.add_child(fill)

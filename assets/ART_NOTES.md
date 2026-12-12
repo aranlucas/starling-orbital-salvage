@@ -49,7 +49,7 @@ transparent Cycles renders, and `art/deep_orbit_sky.png` is a 4096 × 2048 equir
 | `kestrel.glb` | Swept ceramic wings, mint canopy, single large engine | Fast ship frame | — |
 | `albatross.glb` | Broad armored hull, cargo pods, four engines | Heavy ship frame | — |
 | `salvage_wing.glb` | Compact salvage drone with mint optic | Companion | — |
-| `dock_beacon.glb` | Landing pad, mint guide ring | In-sector safe dock | `Ring` |
+| `dock_beacon.glb` | Landing pad, mint guide ring | Survey projected dock | `Ring` |
 | `roost_station.glb` | Core ring, landing pad, eight modular additions | Home hub | `Pad`, `Module_Charts`, `Module_Kestrel`, `Module_Albatross`, `Module_Fabricator`, `Module_Plating`, `Module_Broker`, `Module_Rig` |
 | `meteor.glb` | Faceted scorched crust and molten emissive fissures | Meteor hazard | — |
 | `asteroid_b.glb` | Elongated iron rock and copper seams | Rock hazard | — |
@@ -64,4 +64,18 @@ Rebuild the library, exports, sky, thumbnails, and lineup with:
 
 ```sh
 /Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python tools/build_deep_orbit_models.py
+```
+
+## Deep Orbit transfer cradle
+
+`models/orbital_dock.glb` is built separately so the Survey pad can stay flat.
+The open ring sits below the flight plane, with mint guidance rails and four
+gantries on the diagonals. The model uses metres and its origin is the center
+of the 10m banking sphere. Godot draws that sphere with `dock_field.gdshader`
+and fades foreground surfaces to keep the pilot in view.
+
+Rebuild only this model with Blender 5.2.
+
+```sh
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python tools/build_orbital_dock.py
 ```

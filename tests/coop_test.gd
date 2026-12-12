@@ -52,7 +52,10 @@ func _run() -> void:
 	await _until(func() -> bool: return guest.flight.actors.get_node_or_null(core_name) == null and guest.run.cargo == 1)
 	_check(mate.cargo_load == 1 and guest.run.cargo == 1 and guest.flight.actors.get_node_or_null(core_name) == null, "The guest sees its own hold and the core stays gone")
 
+	host.flight.pilot.position = Vector3(0, 0, 25)
 	mate.position = Vector3.ZERO
+	await _until(func() -> bool: return guest.dock_progress > 0)
+	_check(guest.flight.scanner.dock_hint.visible and not host.flight.scanner.dock_hint.visible, "Only the loaded guest gets docking guidance when both ships are near the dock")
 	await _until(func() -> bool: return host.run.banked == 1 and guest.run.banked == 1)
 	_check(host.run.banked == 1 and mate_on_host.cargo_load == 0 and guest.run.banked == 1 and mate.cargo_load == 0, "The guest docks and the host banks its hold for the whole crew")
 

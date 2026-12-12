@@ -87,8 +87,10 @@ func render(run: Expedition, pilot, seconds: float, profile: FlightProfile, delt
 	mute_label.text = "M   SOUND OFF" if profile.muted else "M   SOUND ON"
 	best_label.text = "BEST  %05d" % int(profile.route_records.get(run.route, {"best": 0}).best)
 	var instruction := "RECOVER & BANK %d CORES" % sector.quota
-	if run.cargo + run.banked == int(sector.quota) and run.cargo > 0:
+	if run.cargo + run.banked >= int(sector.quota) and run.cargo > 0:
 		instruction = "ALL CARGO ABOARD — RETURN TO THE DOCK"
+		if run.route == "deep" and pilot.cargo_load == 0:
+			instruction = "QUOTA ABOARD — WAITING FOR CREW TO BANK"
 	objective.text = "%02d / %02d   %s   /   %s" % [run.sector_index + 1, run.sectors().size(), sector.name, instruction]
 	objective.add_theme_color_override("font_color", sector.color)
 	combo_label.text = "x%d PICKUP CHAIN   /   %d LINKED" % [run.multiplier(), run.chain] if run.chain > 0 else "LINK PICKUPS FOR A MULTIPLIER"
