@@ -198,6 +198,8 @@ func _run() -> void:
 	await _test_cards()
 	await _test_crew()
 	await _test_dock_disconnect()
+	await _test_simultaneous_delivery(0, 8)
+	await _test_simultaneous_delivery(3, 12)
 	if "--benchmark" in OS.get_cmdline_user_args():
 		await _measure_performance()
 	game.return_to_roost()
@@ -467,11 +469,12 @@ func _test_cards() -> void:
 		var data: Dictionary = FlightProfile.FRAMES[frame]
 		_check(ship.max_health == int(data.hull) + 1 and is_equal_approx(ship.speed_multiplier, float(data.speed)) and is_equal_approx(ship.hit_radius, float(data.radius) / 10), "%s preserves frame hull, speed and hitbox in metres" % frame.to_upper())
 		ship.free()
-func _start_crew() -> FlightPilot:
+func _start_crew(sector: int = 0) -> FlightPilot:
 	game.crew_size = 2
 	game.start_mission()
 	for id in game.run.upgrades:
 		game.run.upgrades[id] = 0
+	game.run.sector_index = sector
 	game._launch_sector()
 	game.crew_size = 1
 	_sync()
@@ -532,6 +535,34 @@ func _test_crew() -> void:
 	pilot.health = 1
 	pilot.hit()
 	_check(game.state == "lost", "The expedition fails once every ship is lost")
+func _test_simultaneous_delivery(sector: int, host_load: int) -> void:
+	# The Shelf has exactly nine cores. Leviathan sheds extras beyond its quota.
+	var mate := _start_crew(sector)
+	await _steps()
+	game.run.sectors_cleared = sector
+	pilot.position = Vector3(4, 0, 0)
+	mate.position = Vector3(-4, 0, 0)
+	pilot.cargo_load = host_load
+	mate.cargo_load = 1
+	var delivered := host_load + 1
+	for i in delivered:
+		game.run.collect()
+	var score: int = game.run.score
+	game.time_left = 20.75
+	pilot.health = 2
+	flight.update_dock(game.run.bank_seconds())
+	var label: String = game.run.sector().name
+	_check(game.run.banked == delivered and game.run.total_banked == delivered and game.run.cargo == 0 and pilot.cargo_load == 0 and mate.cargo_load == 0, "%s credits both holds (banked %d, held %d)" % [label, game.run.banked, game.run.cargo])
+	_check(game.run.sectors_cleared == sector + 1 and game.run.last_bonus == 500, "%s clears once with 20 whole seconds and two hull points" % label)
+	var expected := score + delivered * 50 + 500
+	_check(game.run.score == expected, "%s pays for every core and one landing (expected %d, got %d)" % [label, expected, game.run.score])
+	if sector == 0:
+		_check(game.state == "upgrade", "Simultaneous Shelf deliveries open the draft")
+		game.choose_upgrade(game.run.upgrade_offers()[0])
+		_sync()
+		_check(game.state == "running" and game.run.sector_index == 1 and game.run.banked == 0 and game.run.cargo == 0 and game.run.total_banked == 9 and game.run.score == expected, "Foundry starts empty with the crew's score and lifetime deliveries intact")
+	else:
+		_check(game.state == "won", "Simultaneous Leviathan deliveries win the expedition")
 func _test_dock_disconnect() -> void:
 	var mate := _start_crew()
 	await _collect(1)
