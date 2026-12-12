@@ -1,6 +1,6 @@
 # Starling: Deep Orbit
 
-A **Godot 4.7 GDScript** arcade salvage game. Fly for **The Roost**, recover energy
+A **Godot 4.8 GDScript** arcade salvage game. Fly for **The Roost**, recover energy
 cores, bank them at the safe dock, and rebuild your home station with persistent
 Scrap. Survey is a familiar three-sector, 2–4 minute expedition. Deep Orbit adds
 four sectors, solid refinery spires, a gravity well, and the Leviathan ore hauler.
@@ -16,7 +16,7 @@ Release builds are ad-hoc signed and are not Apple-notarized.
 
 ## Play and controls
 
-Import `project.godot` into Godot 4.7, press **F5**, then **Enter** or click Launch.
+Import `project.godot` into Godot 4.8, press **F5**, then **Enter** or click Launch.
 The game needs no addons, services, export templates, or runtime Blender install.
 
 ```sh
@@ -247,14 +247,16 @@ The optional `tools/build_models.py`, `tools/build_deep_orbit_models.py` and
 ## Verification
 
 To reproduce PR validation on macOS, run the following from a full clone.
-The installer verifies the pinned editor and matching export template. The
-profile proof exercises the historical loader, and the gameplay runner checks
+The installer selects the native macOS editor (arm64 or x86_64), verifies both
+archives against the official SHA-512 checksums, and installs only the universal
+macOS template in `~/Library/Application Support/Godot/export_templates/4.8.stable/`.
+The profile proof exercises the historical loader, and the gameplay runner checks
 the current profile, Survey, and Deep Orbit suites. The release builder verifies
 the packaged app and launches it.
 
 ```sh
 ci_dir=$(mktemp -d)
-python3 tools/install_godot.py --version 4.7.2 --destination "$ci_dir/editor" --cache "$HOME/Library/Caches/starling-godot"
+python3 tools/install_godot.py --version 4.8 --destination "$ci_dir/editor" --cache "$HOME/Library/Caches/starling-godot"
 export GODOT_BIN="$ci_dir/editor/Godot.app/Contents/MacOS/Godot"
 python3 tools/prove_profile_regression.py "$ci_dir"
 python3 tools/check_gameplay.py
@@ -302,7 +304,7 @@ godot --path . --maximized --script tools/native_playtest.gd
 The [Release macOS workflow](https://github.com/aranlucas/starling-orbital-salvage/actions/workflows/release.yml)
 builds and publishes a universal macOS app when a version tag is pushed, or through
 Actions → Release macOS → Run workflow. Version tags with a suffix such as
-`v0.2.0-beta.1` produce prereleases. The workflow pins Godot 4.7.2, checks download
+`v0.2.0-beta.1` produce prereleases. The workflow pins Godot 4.8, checks download
 hashes, runs smoke tests, exports, verifies the universal binary/signature, and
 launches the app from the release ZIP before attaching it and `SHA256SUMS.txt`.
 

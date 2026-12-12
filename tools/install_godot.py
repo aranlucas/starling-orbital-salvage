@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import os
 from pathlib import Path
+import platform
 import re
 import subprocess
 import sys
@@ -13,13 +14,14 @@ import zipfile
 def install(version: str, destination: Path, cache: Path) -> Path:
     if sys.platform != "darwin":
         raise SystemExit("The macOS release installer requires macOS.")
-    if not re.fullmatch(r"\d+\.\d+\.\d+", version):
-        raise SystemExit("Expected a stable Godot version such as 4.7.2.")
+    if not re.fullmatch(r"\d+\.\d+(?:\.\d+)?", version):
+        raise SystemExit("Expected a stable Godot version such as 4.8.")
     cache.mkdir(parents=True, exist_ok=True)
     destination.mkdir(parents=True, exist_ok=True)
-    base = f"https://github.com/godotengine/godot/releases/download/{version}-stable"
+    base = f"https://github.com/godotengine/godot-builds/releases/download/{version}-stable"
+    arch = platform.machine() if tuple(map(int, version.split(".")[:2])) >= (4, 8) else "universal"
     names = [
-        f"Godot_v{version}-stable_macos.universal.zip",
+        f"Godot_v{version}-stable_macos.{arch}.zip",
         f"Godot_v{version}-stable_export_templates.tpz",
     ]
     sums = cache / "SHA512-SUMS.txt"
@@ -30,6 +32,8 @@ def install(version: str, destination: Path, cache: Path) -> Path:
         if len(parts) == 2:
             expected[parts[1].lstrip("*")] = parts[0]
     for name in names:
+        if name not in expected:
+            raise SystemExit(f"No official SHA-512 checksum for {name}.")
         path = cache / name
         if not path.exists():
             subprocess.run(["curl", "-fL", "--retry", "3", f"{base}/{name}", "-o", str(path)], check=True)
@@ -37,7 +41,7 @@ def install(version: str, destination: Path, cache: Path) -> Path:
         with path.open("rb") as source:
             for block in iter(lambda: source.read(4 * 1024 * 1024), b""):
                 digest.update(block)
-        if name not in expected or digest.hexdigest() != expected[name]:
+        if digest.hexdigest() != expected[name]:
             raise SystemExit(f"Official SHA-512 checksum failed for {name}; remove the cached archive before retrying.")
         print(f"Verified official checksum: {name}", flush=True)
     # ditto preserves executable bits and app bundle metadata.
