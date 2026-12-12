@@ -303,18 +303,26 @@ func _on_destroyed(ship: FlightPilot) -> void:
 		game.hud.notice("HULL LOST / Your crew must finish the haul", Color("ffaaa0"), 4)
 		return
 	_lose(ship)
-## The expedition fails only when no ship is left flying; a lost ship's hold is lost.
+## Survivors still need the lost ship's cores to meet the sector quota.
 func _lose(ship: FlightPilot) -> void:
 	if FlightPilot.nearest(pilots, Vector3.ZERO) == null:
 		game._finish(false, "The hull gave out before the cargo made it home.")
 		return
 	game.run.drop_hold(ship.cargo_load)
+	if ship.cargo_load > 0:
+		_restore_cores.call_deferred(ship, ship.cargo_load)
 	ship.cargo_load = 0
 	ship.bank_progress = 0
 	if ship == pilot:
 		game.hud.notice("HULL LOST / Your crew must finish the haul", Color("ffaaa0"), 4)
 	else:
-		_say("CREW SHIP LOST / Its cargo went with it", Color("ffaaa0"), 3)
+		_say("CREW SHIP LOST / Recover loose cores to finish the haul", Color("ffaaa0"), 3)
+
+## Hull loss can happen during physics callbacks. Never spawn into a new flight.
+func _restore_cores(ship: FlightPilot, count: int) -> void:
+	if ship in pilots:
+		for i in count:
+			spawn_core(safe_point())
 
 # Host side of co-op: a crewmate's ship, its claims and what it reports.
 func crew_lost(seat: int) -> void:
