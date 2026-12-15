@@ -17,6 +17,8 @@ const ITEMS := {
 	"broker2": {"name": "Scrap Broker II", "cost": 300, "effect": "+30% total Scrap payout", "module": "Broker"},
 	"rig": {"name": "Launch Rig", "cost": 350, "effect": "Start with a random unlocked card", "module": "Rig"},
 }
+## Scrap a run's rank adds before the route and Broker multipliers.
+const RANK_SCRAP := {"S": 150, "A": 100, "B": 50}
 const FRAMES := {
 	"starling": {"name": "STARLING", "hull": 3, "speed": 1.0, "recharge": 1.3, "magnet": 45.0, "radius": 13.0, "drag": 1.0},
 	"kestrel": {"name": "KESTREL", "hull": 2, "speed": 1.15, "recharge": 1.0, "magnet": 45.0, "radius": 11.0, "drag": 1.0},
@@ -36,6 +38,8 @@ var route_records: Dictionary = {}
 var selected_route := "survey"
 var selected_frame := "starling"
 var last_scrap := 0
+## The rank's share of last_scrap, after multipliers.
+var last_rank_scrap := 0
 var preview := false
 
 func enable_preview() -> void:
@@ -118,8 +122,8 @@ func unlocked_cards() -> Array[String]:
 func broker_level() -> int:
 	return 2 if owns("broker2") else (1 if owns("broker1") else 0)
 
-func payout(banked: int, cleared: int, won: bool, route: String) -> int:
-	return int(round((banked * 8 + cleared * 40 + (150 if won else 0)) * (1.25 if route == "deep" else 1.0) * (1.0 + 0.15 * broker_level())))
+func payout(banked: int, cleared: int, won: bool, route: String, rank: String = "C") -> int:
+	return int(round((banked * 8 + cleared * 40 + (150 if won else 0) + int(RANK_SCRAP.get(rank, 0))) * (1.25 if route == "deep" else 1.0) * (1.0 + 0.15 * broker_level())))
 
 func next_item() -> String:
 	var cheapest := ""
@@ -142,7 +146,8 @@ func record_run(score: int, won: bool, route: String = "survey", banked: int = 0
 	record.runs += 1
 	record.victories += 1 if won else 0
 	route_records[route] = record
-	last_scrap = payout(banked, cleared, won, route)
+	last_scrap = payout(banked, cleared, won, route, rank)
+	last_rank_scrap = last_scrap - payout(banked, cleared, won, route)
 	scrap += last_scrap
 	save()
 

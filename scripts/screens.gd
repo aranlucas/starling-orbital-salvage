@@ -138,7 +138,10 @@ func present(state: String, run: Expedition, profile: FlightProfile, reason: Str
 		if next != "":
 			var price := int(FlightProfile.ITEMS[next].cost)
 			progress = "NEXT / %s: %d / %d Scrap%s" % [FlightProfile.ITEMS[next].name, mini(profile.scrap, price), price, " · READY" if profile.scrap >= price else ""]
-		description.text = ("All %d cores home." % run.total_banked if state == "won" else reason) + "\n+%d SCRAP EARNED  ·  BALANCE %d\n%s" % [profile.last_scrap, profile.scrap, progress]
+		var earned := "+%d SCRAP EARNED" % profile.last_scrap
+		if profile.last_rank_scrap > 0:
+			earned += "  ·  RANK %s +%d" % [run.rank(), profile.last_rank_scrap]
+		description.text = ("All %d cores home." % run.total_banked if state == "won" else reason) + "\n%s  ·  BALANCE %d\n%s" % [earned, profile.scrap, progress]
 		footer.text = "ENTER / R  RESTART     ·     H  ROOST / WORKSHOP"
 	_wait_for_host(state)
 

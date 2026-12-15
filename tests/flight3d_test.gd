@@ -192,7 +192,7 @@ func _run() -> void:
 	await _collect()
 	await _dock()
 	_check(game.state == "won" and game.run.sectors_cleared == 4 and game.run.total_banked >= 42, "Full 3D route through Leviathan wins with every quota delivered")
-	_check(game.profile.last_scrap == game.profile.payout(game.run.total_banked, 4, true, "deep") and game.profile.route_records.has("deep"), "3D victory records rank and pays the exact shared Scrap formula")
+	_check(game.profile.last_scrap == game.profile.payout(game.run.total_banked, 4, true, "deep", game.run.rank()) and game.profile.route_records.has("deep"), "3D victory records rank and pays the exact shared Scrap formula")
 	_check(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "Results release mouse capture")
 	await _capture("victory")
 	await _test_cards()

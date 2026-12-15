@@ -118,13 +118,14 @@ and no more beams. Six cores begin in the field; banking the quota wins.
 Every completed or failed run pays:
 
 ```text
-Scrap = round((total banked × 8 + sectors cleared × 40 + (150 if won else 0))
-              × route multiplier × broker multiplier)
+Scrap = round((total banked × 8 + sectors cleared × 40 + (150 if won else 0)
+               + rank bonus) × route multiplier × broker multiplier)
+Rank S +150, A +100, B +50, C +0 (wins and losses alike)
 Survey ×1.0; Deep Orbit ×1.25; Broker ×(1 + 0.15 per level)
 ```
 
-A Survey victory pays 510 Scrap before Broker; an early loss with five banked
-cores pays 40. Results show the payout, balance and progress toward the cheapest
+A rank C Survey victory pays 510 Scrap before Broker, and a rank S one pays 660. An early loss with five banked
+cores pays 40. Results show the payout, the rank's share, balance and progress toward the cheapest
 locked item. Purchases appear as station modules in the live 3D Roost scene;
 each unlocked schematic lights one fabricator indicator.
 

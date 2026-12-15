@@ -171,6 +171,10 @@ func _run() -> void:
 	await _dock()
 	_check(game.state == "won" and game.run.total_banked == 30 and not game.pilot.active, "Full three-sector expedition banks thirty cores and wins")
 	_check(game.profile.victories == 1 and game.profile.runs == 1 and game.profile.best == game.run.score and game.profile.owns("charts"), "Victory updates local expedition records")
+	var rank: String = game.run.rank()
+	var rank_scrap: int = {"S": 150, "A": 100, "B": 50, "C": 0}[rank]
+	var shown: String = game.hud.screens.description.text
+	_check(game.profile.last_scrap == 510 + rank_scrap and (rank == "C" or "RANK %s +%d" % [rank, rank_scrap] in shown), "A rank %s Survey win pays 510 + %d Scrap and the results say why (got %d: %s)" % [rank, rank_scrap, game.profile.last_scrap, shown.replace("\n", " / ")])
 	var loaded := FlightProfile.new()
 	loaded.path = test_path
 	loaded.load_profile()
@@ -347,6 +351,10 @@ func _test_meta() -> void:
 	p.path = test_path + "-meta"
 	_check(p.payout(30, 3, true, "survey") == 510 and p.payout(5, 0, false, "survey") == 40, "Scrap pays the exact Survey win and early-loss formulas")
 	_check(p.payout(42, 4, true, "deep") == 808, "Deep Orbit applies its 1.25 payout multiplier with nearest-integer rounding")
+	var ranked := []
+	for rank in ["S", "A", "B", "C"]:
+		ranked.append(p.payout(30, 3, true, "survey", rank))
+	_check(ranked == [660, 610, 560, 510] and p.payout(42, 4, true, "deep", "S") == 995, "Rank S / A / B adds 150 / 100 / 50 Scrap before the route multiplier (got %s)" % [ranked])
 	_check(not p.purchase("chain") and not p.purchase("missing"), "Unaffordable and unknown purchases are rejected")
 	p.scrap = 1000
 	_check(p.purchase("chain") and p.scrap == 880 and not p.purchase("chain"), "Purchasing deducts the cost exactly once")
@@ -355,6 +363,7 @@ func _test_meta() -> void:
 	loaded.load_profile()
 	_check(loaded.scrap == 880 and loaded.owns("chain"), "Workshop balance and ownership survive reload")
 	_check(not p.purchase("broker2") and p.purchase("broker1") and p.purchase("broker2") and p.broker_level() == 2 and p.payout(30, 3, true, "survey") == 663, "Broker levels require their predecessor and multiply Scrap correctly")
+	_check(p.payout(30, 3, true, "survey", "A") == 793, "Broker multiplies rank Scrap too (got %d)" % p.payout(30, 3, true, "survey", "A"))
 	var legacy_winner := ConfigFile.new()
 	legacy_winner.set_value("mission", "victories", 2)
 	legacy_winner.save(p.path)
