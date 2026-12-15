@@ -104,6 +104,14 @@ func owns(id: String) -> bool:
 func can_buy(id: String) -> bool:
 	return ITEMS.has(id) and not owns(id) and scrap >= int(ITEMS[id].cost) and (id != "broker2" or owns("broker1"))
 
+## Pays Scrap outside the Workshop, such as a dock reroll.
+func spend(amount: int) -> bool:
+	if amount <= 0 or scrap < amount:
+		return false
+	scrap -= amount
+	save()
+	return true
+
 func purchase(id: String) -> bool:
 	if not can_buy(id):
 		return false

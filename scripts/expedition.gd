@@ -37,6 +37,8 @@ var plating := false
 var rng := RandomNumberGenerator.new()
 var unlocked: Array[String] = ["magnet", "dash", "hull", "pulse"]
 var cached_offers: Array[String] = []
+## Paid redraws at this dock; each doubles the next one's price.
+var rerolls := 0
 var sectors_cleared := 0
 var sector_index := 0
 var cargo := 0
@@ -166,12 +168,48 @@ func complete_sector(seconds: float, hull: int) -> int:
 
 
 func upgrade_offers() -> Array[String]:
-	if not cached_offers.is_empty():
-		return cached_offers.duplicate()
+	if cached_offers.is_empty():
+		_deal([])
+	return cached_offers.duplicate()
+
+
+## Scrap for the next reroll at this dock: 50, then 100, 200...
+func reroll_cost() -> int:
+	return 50 << rerolls
+
+
+## Only sold while some eligible card is off the table.
+func can_reroll() -> bool:
+	var table := upgrade_offers()
+	return _eligible().any(func(id: String) -> bool: return not id in table)
+
+
+## A paid redraw: cards not just shown first, topped up from the shown ones.
+func reroll_offers() -> Array[String]:
+	if not can_reroll():
+		return upgrade_offers()
+	var shown := upgrade_offers()
+	cached_offers.clear()
+	rerolls += 1
+	_deal(shown)
+	return cached_offers.duplicate()
+
+
+func _eligible() -> Array[String]:
 	var pool: Array[String] = []
-	var installed: Array[String] = []
 	for id in unlocked:
 		if int(upgrades[id]) < 2:
+			pool.append(id)
+	return pool
+
+
+## Three cards, one already installed when possible. With nothing shown this
+## is the original draft, draw for draw, so seeded runs deal the same cards.
+func _deal(shown: Array[String]) -> void:
+	var pool: Array[String] = []
+	var installed: Array[String] = []
+	for id in _eligible():
+		if not id in shown:
 			pool.append(id)
 			if int(upgrades[id]) > 0:
 				installed.append(id)
@@ -183,12 +221,16 @@ func upgrade_offers() -> Array[String]:
 		var index := rng.randi_range(0, pool.size() - 1)
 		cached_offers.append(pool[index])
 		pool.remove_at(index)
+	var again := shown.duplicate()
+	while cached_offers.size() < 3 and not again.is_empty():
+		var index := rng.randi_range(0, again.size() - 1)
+		cached_offers.append(again[index])
+		again.remove_at(index)
 	for i in range(cached_offers.size() - 1, 0, -1):
 		var j := rng.randi_range(0, i)
 		var value := cached_offers[i]
 		cached_offers[i] = cached_offers[j]
 		cached_offers[j] = value
-	return cached_offers.duplicate()
 
 
 func advance(upgrade: String) -> bool:
@@ -196,6 +238,7 @@ func advance(upgrade: String) -> bool:
 		return false
 	upgrades[upgrade] += 1
 	cached_offers.clear()
+	rerolls = 0
 	sector_index += 1
 	cargo = 0
 	banked = 0

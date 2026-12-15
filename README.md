@@ -49,7 +49,7 @@ needs that port forwarded to the host. Co-op never pauses.
 | Esc / P | Pause / resume |
 | 1 / 2 / 3 | Install an offered upgrade at the sector dock |
 | Enter | Launch / resume / play again |
-| R | Restart from a result screen |
+| R | Restart from a result screen; reroll the draft for Scrap at a sector dock |
 | H | Return to The Roost from a result screen |
 | L / B / T | Hub Launch / Workshop / Records section |
 | Q | Switch unlocked route in the hub |
@@ -149,6 +149,11 @@ each unlocked schematic lights one fabricator indicator.
 Each sector dock offers **three distinct cards** from the unlocked pool, with a
 maximum of **level 2**. Offers use an expedition RNG seeded at launch and include
 an owned card below the cap whenever possible. These upgrades last for one run.
+**R** or the dock's reroll button buys a fresh draw for **50 Scrap, then 100, 200…**
+The price doubles each time at the same dock and resets at the next one. A reroll
+deals cards you weren't just shown first, and tops up from the shown ones only when
+fewer than three remain. It isn't sold when no other card can be drawn. In co-op
+only the host rerolls, paying from its own Scrap, and the crew sees the new cards.
 
 | Card | Tag / color | Benefit per level |
 | --- | --- | --- |

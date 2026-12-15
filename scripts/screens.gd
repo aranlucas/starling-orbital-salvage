@@ -6,6 +6,7 @@ signal purchased
 signal roost_pressed
 signal primary_pressed
 signal upgrade_selected(id: String)
+signal reroll_pressed
 signal sound_toggled
 signal motion_toggled
 signal abandon_pressed
@@ -98,7 +99,7 @@ func present(state: String, run: Expedition, profile: FlightProfile, reason: Str
 		return
 	panel.position.x = 326
 	if state == "upgrade":
-		_build_upgrades(run)
+		_build_upgrades(run, profile)
 		return
 	match state:
 		"paused":
@@ -155,7 +156,7 @@ func _wait_for_host(state: String) -> void:
 		footer.text = "H  ROOST / WORKSHOP   ·   C  CO-OP" if state != "menu" else footer.text
 
 
-func _build_upgrades(run: Expedition) -> void:
+func _build_upgrades(run: Expedition, profile: FlightProfile) -> void:
 	for child in upgrades_root.get_children():
 		upgrades_root.remove_child(child)
 		child.queue_free()
@@ -179,6 +180,18 @@ func _build_upgrades(run: Expedition) -> void:
 		var install := UI.button(card, "%d   INSTALL LEVEL %d     →" % [i + 1, level], Rect2(24, 247, 308, 42), data.color)
 		install.pressed.connect(upgrade_selected.emit.bind(id))
 	UI.label(upgrades_root, "NEXT  /  " + run.sectors()[run.sector_index + 1].name, Vector2(80, 646), 12, UI.CYAN)
+	var cost := run.reroll_cost()
+	var reroll := UI.button(upgrades_root, "R   REROLL  ·  %d SCRAP  ·  HAVE %d" % [cost, profile.scrap], Rect2(470, 636, 340, 34), UI.GOLD)
+	reroll.add_theme_stylebox_override("disabled", UI.box(Color("20343e")))
+	reroll.add_theme_color_override("font_disabled_color", UI.MUTED)
+	reroll.disabled = profile.scrap < cost
+	if session and session.is_client():
+		reroll.text = "THE HOST CAN REROLL"
+		reroll.disabled = true
+	elif not run.can_reroll():
+		reroll.text = "NO OTHER CARDS TO DRAW"
+		reroll.disabled = true
+	reroll.pressed.connect(reroll_pressed.emit)
 	UI.label(upgrades_root, "PRESS 1, 2 OR 3 TO INSTALL AND JUMP", Vector2(880, 646), 11, UI.MUTED)
 
 

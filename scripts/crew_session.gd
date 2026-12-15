@@ -202,6 +202,18 @@ func _cleared(at: int, run_state: Dictionary) -> void:
 		game.crew_cleared(run_state)
 
 
+## A reroll: the crew is already on the upgrade screen, so _cleared won't redraw it.
+func send_offers() -> void:
+	if is_host():
+		_offers.rpc(epoch, game.run.upgrade_offers())
+
+
+@rpc("authority", "call_remote", "reliable")
+func _offers(at: int, offers: Array) -> void:
+	if at == epoch:
+		game.crew_offers(offers)
+
+
 func send_finished(won: bool, reason: String) -> void:
 	if is_host():
 		_finished.rpc(epoch, won, reason, game.run.shared_state())

@@ -73,6 +73,7 @@ func _ready() -> void:
 	hud.screens.roost_pressed.connect(return_to_roost)
 	hud.screens.primary_pressed.connect(_primary_action)
 	hud.screens.upgrade_selected.connect(choose_upgrade)
+	hud.screens.reroll_pressed.connect(reroll_upgrades)
 	hud.screens.sound_toggled.connect(_toggle_sound)
 	hud.screens.motion_toggled.connect(_toggle_motion)
 	hud.screens.abandon_pressed.connect(func() -> void: _finish(false, "You returned the ship to port."))
@@ -284,6 +285,25 @@ func choose_upgrade(id: String) -> void:
 	_launch_sector(id)
 
 
+## The host buys the crew a fresh draft with its own Scrap.
+func reroll_upgrades() -> void:
+	if session.is_client() or state != "upgrade":
+		return
+	if not run.can_reroll() or not profile.spend(run.reroll_cost()):
+		sound.play("warning")
+		return
+	run.reroll_offers()
+	sound.play("purchase")
+	_show_screen()
+	session.send_offers()
+
+
+func crew_offers(offers: Array) -> void:
+	run.cached_offers.assign(offers)
+	if state == "upgrade":
+		_show_screen()
+
+
 func _repair_for_jump(id: String) -> void:
 	carried_hull = mini(carried_hull + 1 + (1 if id == "hull" else 0), ShipBuild.maximum_hull(run.upgrades, run.frame, run.plating))
 
@@ -475,6 +495,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_R:
 			if state in ["won", "lost"]:
 				start_mission()
+			elif state == "upgrade":
+				reroll_upgrades()
 		KEY_ESCAPE, KEY_P:
 			_toggle_pause()
 		KEY_M:

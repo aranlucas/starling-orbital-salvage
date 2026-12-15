@@ -123,6 +123,21 @@ func _run() -> void:
 	await _key(KEY_ENTER)
 	game.choose_upgrade("invalid")
 	_check(game.state == "upgrade" and game.run.sector_index == 0, "Enter and invalid choices cannot skip an upgrade")
+	var drafted: Array = game.run.upgrade_offers()
+	game.profile.scrap = 170
+	await _key(KEY_R)
+	var rerolled: Array = game.run.upgrade_offers()
+	_check(game.state == "upgrade" and game.profile.scrap == 120 and rerolled.any(func(id: String) -> bool: return not id in drafted), "R rerolls the draft for 50 Scrap and deals the card left out (%s → %s)" % [drafted, rerolled])
+	var reroll_buttons: Array = game.hud.screens.upgrades_root.find_children("*", "Button", true, false).filter(func(n: Node) -> bool: return "REROLL" in n.text)
+	_check(not reroll_buttons.is_empty(), "The upgrade screen offers a reroll button")
+	if not reroll_buttons.is_empty():
+		await _click_button(reroll_buttons[0])
+	var redrawn: Array = game.run.upgrade_offers()
+	_check(game.profile.scrap == 20 and redrawn != rerolled, "The reroll button deals again for 100 Scrap, double the first")
+	await _key(KEY_R)
+	_check(game.profile.scrap == 20 and game.run.upgrade_offers() == redrawn and game.state == "upgrade", "A third reroll costs 200, so 20 Scrap is refused")
+	game.profile.scrap = 0
+	_prepare_offer("hull")
 	await _key(KEY_1 + game.run.upgrade_offers().find("hull"))
 	_freeze_hazards()
 	_check(game.state == "running" and game.run.sector_index == 1 and game.run.score == sector_score and game.run.upgrades.hull == 1, "Keyboard upgrade choice advances the expedition and preserves score")
@@ -150,6 +165,7 @@ func _run() -> void:
 	_prepare_offer("pulse")
 	await _dock()
 	_check(game.state == "upgrade", "Second sector reaches the next upgrade dock")
+	_check(game.run.reroll_cost() == 50, "Reroll prices reset to 50 at the next dock")
 	await _key(KEY_1 + game.run.upgrade_offers().find("pulse"))
 	_freeze_hazards()
 	_check(game.run.sector_index == 2 and game.run.upgrades.pulse == 1 and game.pilot.pulse_radius == 265 and game.pilot.pulse_cooldown_max == 6, "Ion resonator applies its range and recharge improvements")
@@ -395,6 +411,22 @@ func _test_meta() -> void:
 		draft.cached_offers.clear()
 		locked_rule = locked_rule and not "dash" in draft.upgrade_offers()
 	_check(distinct and owned_rule and locked_rule, "Drafts are distinct, include an owned card when possible, exclude locked and maxed cards across 80 seeds")
+	var wide := Expedition.new()
+	wide.rng.seed = 7
+	wide.unlocked.assign(Expedition.UPGRADES.keys())
+	var on_table := wide.upgrade_offers()
+	var redealt := wide.reroll_offers()
+	_check(redealt.size() == 3 and redealt.all(func(id: String) -> bool: return not id in on_table) and wide.reroll_cost() == 100, "With ten cards a reroll deals three unseen cards and doubles the next price (%s → %s)" % [on_table, redealt])
+	var narrow := Expedition.new()
+	narrow.rng.seed = 7
+	var first_deal := narrow.upgrade_offers()
+	var left_out: Array = narrow.unlocked.filter(func(id: String) -> bool: return not id in first_deal)
+	var second_deal := narrow.reroll_offers()
+	_check(second_deal.size() == 3 and left_out.size() == 1 and left_out[0] in second_deal, "With four cards a reroll deals the card left out and tops up from the rest (%s → %s)" % [first_deal, second_deal])
+	var capped := Expedition.new()
+	capped.upgrades.dash = 2
+	capped.upgrade_offers()
+	_check(narrow.can_reroll() and not capped.can_reroll(), "No reroll is sold when every eligible card is already on the table")
 	var cards := Expedition.new()
 	cards.upgrades.chain = 2
 	for i in 12:

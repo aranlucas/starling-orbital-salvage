@@ -132,6 +132,15 @@ func _run() -> void:
 	mate.position = Vector3.ZERO
 	await _until(func() -> bool: return host.state == "upgrade" and guest.state == "upgrade")
 	_check(guest.state == "upgrade" and guest.run.upgrade_offers() == host.run.upgrade_offers() and guest.run.score == host.run.score, "Clearing the quota moves the crew to the host's upgrade draft")
+	var drafted: Array = host.run.upgrade_offers()
+	host.profile.scrap = 50
+	guest.profile.scrap = 50
+	guest.reroll_upgrades()
+	host.reroll_upgrades()
+	await _until(func() -> bool: return guest.run.upgrade_offers() != drafted)
+	var dealt: Array = host.run.upgrade_offers()
+	var guest_cards: Array = guest.hud.screens.upgrades_root.find_children("*", "Label", true, false).map(func(n: Node) -> String: return n.text)
+	_check(dealt != drafted and guest.run.upgrade_offers() == dealt and Expedition.UPGRADES[dealt[0]].name in guest_cards and host.profile.scrap == 0 and guest.profile.scrap == 50, "Only the host pays to reroll, and the new cards reach the crew's screen")
 	var pick: String = host.run.upgrade_offers()[0]
 	guest.choose_upgrade(pick)
 	_check(guest.state == "upgrade" and host.state == "upgrade", "Only the host installs the crew's upgrade")
