@@ -61,15 +61,24 @@ leaderboards, new art or audio files, controller support.
   up, bursts out as loose cores. They fly 15–25 m out over about a second, glow
   orange, and cannot be collected for 1.0 s (no tractor pull, wing or contact
   pickup). *agent's call*
-- **Recovery.** Collecting a spilled core puts it back in the hold. It pays no
+- **Recovery.** Collecting a spilled core puts it back in the hold as plain
+  cargo: it banks at x1 and does not count toward the haul multiplier. It pays no
   pickup points and does not extend the chain, because the hit already broke the
-  chain and the core was scored when first collected.
+  chain and the core was scored when first collected. A spill knocks plain cargo
+  loose before counted cargo. *agent's call*
+- **Why plain cargo.** If recovered cores kept their value, a hit would cost
+  only a few seconds and carrying everything would stay the one right answer. On
+  the Shelf, one trip pays 9 × 200 = 1,800 and two trips of 5 and 4 pay 1,150.
+  With plain recovery, a hit at 8 aboard leaves 4 counted and 4 plain, so a
+  single trip pays 5 × 150 + 4 × 50 = 950. Splitting is now the safer plan,
+  and carrying it all clean is the reward for skill.
 - Spilled cores never land inside a spire, the Leviathan's hull, the well's
   horizon or beyond 185 m. Spilled cores the well swallows respawn as spilled
   cores. Cores a lost crew ship returns to the field are spilled cores too.
-- **Haul pay.** A delivery pays 50 per core × its haul multiplier: x1 for 1–2
-  cores, x2 for 3–4, x3 for 5–6 and x4 for 7 or more. In co-op each ship's
-  delivery counts on its own. *agent's call*
+- **Haul pay.** A delivery pays 50 per counted core × its haul multiplier, plus
+  50 per plain core. The multiplier is x1 for 1–2 counted cores, x2 for 3–4, x3
+  for 5–6 and x4 for 7 or more. In co-op each ship's delivery counts on its own.
+  *agent's call*
 - **Guidance.** The bracket switches to the dock at 7 cores (the top haul), when
   the crew's cargo covers the quota, within 40 m of home, or when no salvage is
   left. It used to switch at 4.
@@ -124,3 +133,7 @@ leaderboards, new art or audio files, controller support.
 
 Spill fraction, scatter and delay, haul thresholds, rank cutoffs, contract
 bonuses, Heavy Haul's clock and the reroll price.
+
+Once every license is bought, rerolls are the only thing left to spend Scrap on.
+Contract wins in Records are the goal that outlasts the Workshop. A deeper
+long-term sink is future work.
