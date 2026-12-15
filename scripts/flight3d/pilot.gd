@@ -23,6 +23,8 @@ var invert_y := false
 var speed_multiplier := 1.0
 var cargo_drag := 1.0
 var cargo_load := 0
+## Cores aboard collected fresh: they set the delivery's haul tier. The rest is recovered spill.
+var haul := 0
 var bank_progress := 0.0
 var hit_radius := 1.3
 var magnet_radius := 7.0

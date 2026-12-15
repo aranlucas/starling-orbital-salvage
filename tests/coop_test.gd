@@ -90,6 +90,39 @@ func _run() -> void:
 	await _until(func() -> bool: return far_rock.velocity.length() > 30)
 	_check(far_rock.velocity.length() > 30, "The guest's ion pulse scatters the host's rocks")
 
+	# A guest's hit spills its hold on the host, and both machines agree on it.
+	for i in 3:
+		mate.position = host.flight.cores()[0].position
+		var aboard := i + 1
+		await _until(func() -> bool: return mate.cargo_load == aboard)
+	mate.position = Vector3(-40, 30, 60)
+	await _until(func() -> bool: return mate_on_host.position.distance_to(mate.position) < 0.5)
+	var hit_rock: FlightRock = _host_actors(FlightRock)[0]
+	hit_rock.position = mate.position
+	health = mate.health
+	mate.invulnerability = 0
+	await _until(func() -> bool: return mate.health < health)
+	mate.invulnerability = 999
+	hit_rock.position = Vector3(0, -150, -150)
+	await _until(func() -> bool: return mate.cargo_load == 1 and _spill(guest).size() == 2)
+	_check(mate_on_host.cargo_load == 1 and mate.cargo_load == 1 and host.run.cargo == 1 and guest.run.cargo == 1 and _spill(host).size() == 2 and _spill(guest).size() == 2, "A guest's hit spills two of its three cores on the host and both machines agree")
+	var spills := _spill(guest)
+	var spill: FlightCore = spills[0] if not spills.is_empty() else null
+	for i in 20:
+		if is_instance_valid(spill):
+			mate.position = spill.position
+		await physics_frame
+	_check(is_instance_valid(spill) and mate.cargo_load == 1, "The guest cannot grab its own spill during the one-second lock")
+	var crew_score: int = host.run.score
+	# Follow the puppet by name: it frees itself on contact.
+	var spill_name := String(spill.name) if spill else "missing"
+	await _until(func() -> bool:
+		var target := guest.flight.actors.get_node_or_null(spill_name) as Node3D
+		if target:
+			mate.position = target.position
+		return mate.cargo_load == 2)
+	_check(mate.cargo_load == 2 and mate.haul == 1 and mate_on_host.haul == 1 and host.run.score == crew_score, "After the lock the guest recovers its spill as plain cargo and both machines agree on its haul")
+
 	# The host clears the quota; the crew follows into the draft and the next sector.
 	for next in host.flight.cores():
 		if is_instance_valid(next):
@@ -155,6 +188,10 @@ func _freeze_host() -> void:
 
 func _host_actors(script: Script) -> Array:
 	return host.flight.actors.get_children().filter(func(n: Node) -> bool: return n.get_script() == script and not n.is_queued_for_deletion())
+
+
+func _spill(game: Node2D) -> Array:
+	return game.flight.cores().filter(func(core: FlightCore) -> bool: return core.spilled)
 
 
 func _same_cores() -> bool:

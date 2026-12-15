@@ -6,7 +6,7 @@ enum {CORE, ROCK, SENTRY, WELL, LANE, BOSS}
 
 static func capture(actor: Node) -> Array:
 	if actor is FlightCore:
-		return [CORE, actor.position]
+		return [CORE, actor.position, actor.pickup_delay, actor.spilled]
 	if actor is FlightRock:
 		return [ROCK, actor.position, actor.radius]
 	if actor is FlightSentry:
@@ -25,6 +25,8 @@ static func create(state: Array, pilots: Array[FlightPilot]) -> Node3D:
 	match int(state[0]):
 		CORE:
 			actor = FlightCore.new()
+			actor.spilled = state[3]
+			actor.pickup_delay = state[2]
 		ROCK:
 			actor = FlightRock.new()
 			actor.radius = state[2]
@@ -46,7 +48,9 @@ static func create(state: Array, pilots: Array[FlightPilot]) -> Node3D:
 static func apply(actor: Node3D, state: Array, smooth: Dictionary) -> void:
 	if actor is FlightCore or actor is FlightRock or actor is FlightSentry:
 		smooth[actor] = state[1]
-	if actor is FlightSentry:
+	if actor is FlightCore:
+		actor.pickup_delay = state[2]
+	elif actor is FlightSentry:
 		actor.windup = state[2]
 		actor.charging = state[3]
 		actor.stunned = state[4]

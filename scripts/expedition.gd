@@ -26,6 +26,8 @@ const UPGRADES := {
 	"overdrive": {"name": "OVERDRIVE CORE", "tag": "CONTROL", "description": "Linked pickups fire a free ion pulse.\nEvery sixth core; fourth at level 2.", "stat": "Free pulses at chain 6 / 4", "color": Color("a7a0ff")},
 }
 const CHAIN_WINDOW := 4.5
+## Deep Orbit counted cores in one delivery for x2, x3 and x4 haul pay.
+const HAUL_TIERS := [3, 5, 7]
 ## What a co-op host shares with its crew; frame, plating and cards stay per player.
 const SHARED := ["route", "sector_index", "sectors_cleared", "cargo", "banked", "score", "chain", "chain_left", "peak_multiplier", "total_banked", "last_bonus"]
 
@@ -111,14 +113,41 @@ func bank_cargo() -> int:
 	return bank_hold(cargo)
 
 
-## Banks one ship's hold out of the crew's combined cargo.
-func bank_hold(count: int) -> int:
+## Banks one ship's hold out of the crew's combined cargo. `counted` cores earn
+## the haul multiplier; the rest are recovered spill and bank plain. -1: all counted.
+func bank_hold(count: int, counted: int = -1) -> int:
 	count = clampi(count, 0, cargo)
 	banked += count
 	total_banked += count
 	cargo -= count
-	score += count * 50
+	score += delivery_points(count, count if counted < 0 else counted)
 	return count
+
+
+func delivery_points(count: int, counted: int) -> int:
+	counted = clampi(counted, 0, count)
+	return counted * 50 * haul_multiplier(counted) + (count - counted) * 50
+
+
+## Survey keeps its flat delivery pay.
+func haul_multiplier(counted: int) -> int:
+	if route != "deep":
+		return 1
+	var multiplier := 1
+	for tier in HAUL_TIERS:
+		if counted >= tier:
+			multiplier += 1
+	return multiplier
+
+
+## A hit knocks half a hold loose, rounded up.
+static func spill_count(load: int) -> int:
+	return ceili(load / 2.0)
+
+
+## A spilled core back aboard: cargo again, but no pickup points or chain.
+func recover() -> void:
+	cargo += 1
 
 
 func drop_hold(count: int) -> void:
@@ -204,10 +233,10 @@ func load_live(state: Array) -> void:
 
 
 func rank() -> String:
-	if score >= (18000 if route == "deep" else 12500):
+	if score >= (22000 if route == "deep" else 12500):
 		return "S"
-	if score >= (14000 if route == "deep" else 9500):
+	if score >= (17000 if route == "deep" else 9500):
 		return "A"
-	if score >= (10000 if route == "deep" else 7000):
+	if score >= (12000 if route == "deep" else 7000):
 		return "B"
 	return "C"

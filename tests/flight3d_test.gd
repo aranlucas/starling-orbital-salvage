@@ -196,10 +196,12 @@ func _run() -> void:
 	_check(Input.mouse_mode == Input.MOUSE_MODE_VISIBLE, "Results release mouse capture")
 	await _capture("victory")
 	await _test_cards()
+	await _test_haul()
 	await _test_crew()
 	await _test_dock_disconnect()
-	await _test_simultaneous_delivery(0, 8)
-	await _test_simultaneous_delivery(3, 12)
+	# Each hold banks on its own: eight or twelve counted cores at x4, one at x1.
+	await _test_simultaneous_delivery(0, 8, 8 * 200 + 50)
+	await _test_simultaneous_delivery(3, 12, 12 * 200 + 50)
 	if "--benchmark" in OS.get_cmdline_user_args():
 		await _measure_performance()
 	game.return_to_roost()
@@ -483,6 +485,60 @@ func _test_cards() -> void:
 		var data: Dictionary = FlightProfile.FRAMES[frame]
 		_check(ship.max_health == int(data.hull) + 1 and is_equal_approx(ship.speed_multiplier, float(data.speed)) and is_equal_approx(ship.hit_radius, float(data.radius) / 10), "%s preserves frame hull, speed and hitbox in metres" % frame.to_upper())
 		ship.free()
+func _start_solo() -> void:
+	game.start_mission()
+	for id in game.run.upgrades:
+		game.run.upgrades[id] = 0
+	game._launch_sector()
+	_sync()
+	_freeze()
+func _test_haul() -> void:
+	_start_solo()
+	await _collect(4)
+	pilot.position = Vector3(0, 0, 120)
+	var keeps_salvaging := not flight.scanner._recommends_dock(flight.cores())
+	await _collect(3)
+	pilot.position = Vector3(0, 0, 120)
+	_check(keeps_salvaging and flight.scanner._recommends_dock(flight.cores()), "Guidance keeps salvaging at four cores and turns home at the top haul of seven")
+	var score: int = game.run.score
+	await _dock()
+	_check(game.run.banked == 7 and game.run.score - score == 7 * 200, "A clean seven-core delivery pays 50 × x4 per core (got %d)" % (game.run.score - score))
+	# Eight aboard, then a real rock hit.
+	_start_solo()
+	await _collect(8)
+	var loose := flight.cores().size()
+	var origin := pilot.position
+	var rock: FlightRock = _actors(FlightRock)[0]
+	rock.position = origin
+	rock.velocity = Vector3.ZERO
+	rock.set_physics_process(true)
+	pilot.invulnerability = 0
+	var health := pilot.health
+	await _steps(4)
+	rock.set_physics_process(false)
+	pilot.invulnerability = 999
+	# A hit leaves the chain at 0, which Overdrive must not treat as a sixth pickup.
+	game.run.upgrades.overdrive = 1
+	var spilled := flight.cores().filter(func(core: FlightCore) -> bool: return core.spilled)
+	_check(pilot.health == health - 1 and pilot.cargo_load == 4 and game.run.cargo == 4 and spilled.size() == 4 and flight.cores().size() == loose + 4, "A hit with eight aboard spills four cores and keeps every core in play (aboard %d, spilled %d)" % [pilot.cargo_load, spilled.size()])
+	if spilled.is_empty():
+		return
+	await create_timer(0.6).timeout
+	var nearby := spilled.all(func(core: FlightCore) -> bool: return core.position.distance_to(origin) > 5 and core.position.distance_to(origin) < 30)
+	var first: FlightCore = spilled[0]
+	pilot.position = first.position
+	await _steps(3)
+	_check(nearby and is_instance_valid(first) and pilot.cargo_load == 4, "Spilled cores scatter 5–30 m and cannot be collected in the first second")
+	await create_timer(0.5).timeout
+	score = game.run.score
+	for core in spilled:
+		if is_instance_valid(core):
+			pilot.position = core.position
+			await _steps(4)
+	_check(pilot.cargo_load == 8 and game.run.cargo == 8 and game.run.score == score and game.run.chain == 0 and flight.pulse_left == 0, "Recovered spill returns to the hold with no pickup points, chain or free pulse")
+	score = game.run.score
+	await _dock()
+	_check(game.run.banked == 8 and game.run.score - score == 4 * 100 + 4 * 50, "Four counted cores bank at x2 and four recovered cores at x1 (got %d)" % (game.run.score - score))
 func _start_crew(sector: int = 0) -> FlightPilot:
 	game.crew_size = 2
 	game.start_mission()
@@ -549,7 +605,7 @@ func _test_crew() -> void:
 	pilot.health = 1
 	pilot.hit()
 	_check(game.state == "lost", "The expedition fails once every ship is lost")
-func _test_simultaneous_delivery(sector: int, host_load: int) -> void:
+func _test_simultaneous_delivery(sector: int, host_load: int, delivery: int) -> void:
 	# The Shelf has exactly nine cores. Leviathan sheds extras beyond its quota.
 	var mate := _start_crew(sector)
 	await _steps()
@@ -557,7 +613,9 @@ func _test_simultaneous_delivery(sector: int, host_load: int) -> void:
 	pilot.position = Vector3(4, 0, 0)
 	mate.position = Vector3(-4, 0, 0)
 	pilot.cargo_load = host_load
+	pilot.haul = host_load
 	mate.cargo_load = 1
+	mate.haul = 1
 	var delivered := host_load + 1
 	for i in delivered:
 		game.run.collect()
@@ -568,7 +626,7 @@ func _test_simultaneous_delivery(sector: int, host_load: int) -> void:
 	var label: String = game.run.sector().name
 	_check(game.run.banked == delivered and game.run.total_banked == delivered and game.run.cargo == 0 and pilot.cargo_load == 0 and mate.cargo_load == 0, "%s credits both holds (banked %d, held %d)" % [label, game.run.banked, game.run.cargo])
 	_check(game.run.sectors_cleared == sector + 1 and game.run.last_bonus == 500, "%s clears once with 20 whole seconds and two hull points" % label)
-	var expected := score + delivered * 50 + 500
+	var expected := score + delivery + 500
 	_check(game.run.score == expected, "%s pays for every core and one landing (expected %d, got %d)" % [label, expected, game.run.score])
 	if sector == 0:
 		_check(game.state == "upgrade", "Simultaneous Shelf deliveries open the draft")

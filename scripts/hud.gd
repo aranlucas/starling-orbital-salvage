@@ -72,7 +72,7 @@ func render(run: Expedition, pilot, seconds: float, profile: FlightProfile, delt
 	pause_label.text = "P PAUSE / I INVERT Y" if run.route == "deep" else "P PAUSE / F3 VIEW"
 	var sector := run.sector()
 	core_label.text = "%02d / %02d" % [run.banked, sector.quota]
-	cargo_label.text = "CARGO ABOARD  %02d" % pilot.cargo_load
+	cargo_label.text = hold_text(run, pilot)
 	cargo_label.add_theme_color_override("font_color", UI.GOLD if pilot.cargo_load > 0 else UI.MUTED)
 	var whole := int(ceil(seconds))
 	time_label.text = "%02d:%02d" % [whole / 60, whole % 60]
@@ -100,6 +100,22 @@ func render(run: Expedition, pilot, seconds: float, profile: FlightProfile, delt
 	notice_panel.visible = notice_left > 0 and not screens.visible
 	notice_panel.modulate.a = minf(1, notice_left * 2)
 	screens.update_settings(profile)
+
+
+## Deep Orbit shows what a delivery would pay now; Survey keeps its plain count.
+static func hold_text(run: Expedition, pilot) -> String:
+	if run.route != "deep":
+		return "CARGO ABOARD  %02d" % pilot.cargo_load
+	if pilot.cargo_load == 0:
+		return "HOLD EMPTY  ·  BANK %d AT ONCE FOR x2" % Expedition.HAUL_TIERS[0]
+	var counted: int = mini(pilot.haul, pilot.cargo_load)
+	var text := "HOLD %02d  ·  HAUL x%d" % [pilot.cargo_load, run.haul_multiplier(counted)]
+	if pilot.cargo_load > counted:
+		text += "  ·  %d PLAIN" % (pilot.cargo_load - counted)
+	for tier in Expedition.HAUL_TIERS:
+		if counted < tier:
+			return text + "  ·  x%d AT %d" % [run.haul_multiplier(tier), tier]
+	return text + "  ·  TOP HAUL"
 
 
 func notice(text: String, color: Color = UI.CYAN, duration: float = 3.0) -> void:

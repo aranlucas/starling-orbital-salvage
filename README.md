@@ -87,9 +87,20 @@ heading home with a larger haul. Deep Orbit uses a 10m spherical banking zone.
 Rocks and sentries keep clear of the dock. Every sector transition repairs 1 hull.
 
 Link pickups within **4.5 seconds** to grow the multiplier up to **x4**. Getting
-hit or letting the chain expire resets it. Banked cores and carried cargo survive
-hits. Dash immunity lasts 0.18s in Survey and 0.25s in Deep Orbit; pulse grants a 0.35s shield and stuns sentries
+hit or letting the chain expire resets it. Banked cores always survive hits. In
+Survey, carried cargo survives hits too. Dash immunity lasts 0.18s in Survey and 0.25s in Deep Orbit; pulse grants a 0.35s shield and stuns sentries
 for four seconds.
+
+### Deep Orbit hauls
+
+Each ship's delivery pays by how many cores it collected fresh: **x2 from 3,
+x3 from 5 and x4 from 7** in one trip. Seven fresh cores pay 1,400 instead of
+350. A hit that leaves the hull standing knocks **half the hold loose, rounded
+up**. Plain cores go first. Spilled cores glow orange, scatter 15–25m and can't be
+tractored or collected for **1 second**. Recovered spill banks as plain cargo:
+50 each, no pickup points, no chain, no haul tier. So one long trip pays best if
+you fly clean, and an early bank protects what you have. A lost crew ship's
+cores, and spill swallowed by the well, come back as orange spill.
 
 Spires block the ship without damaging it and bounce rocks. They cannot be
 broken by a dash. The well pulls the pilot and loose cores; touching its horizon
@@ -153,10 +164,10 @@ an owned card below the cap whenever possible. These upgrades last for one run.
 
 ## Scoring and saves
 
-Core pickups pay 100 × multiplier, deliveries 50/core, rocks 75, sentries 150,
+Core pickups pay 100 × multiplier, deliveries 50/core (× haul tier in Deep Orbit), rocks 75, sentries 150,
 and deflected meteors 100. Sector landings pay 10 per whole second remaining +
 150 per remaining hull point. Survey ranks: S 12,500 / A 9,500 / B 7,000.
-Deep Orbit ranks: S 18,000 / A 14,000 / B 10,000. Lower scores rank C.
+Deep Orbit ranks: S 22,000 / A 17,000 / B 12,000. Lower scores rank C.
 
 `user://starling.cfg` stores Scrap, Workshop ownership, route/frame selection,
 per-route best score/rank/runs/victories, and sound/motion/Survey-view settings.
@@ -184,11 +195,11 @@ orbital ring, wreck fragments and camera-local parallax dust establish depth;
 speed streaks lengthen during a dash. No floor constrains the flight volume.
 
 The scanner at bottom center flattens horizontal distance into an ellipse and
-uses vertical stalks for relative altitude. Gold is salvage, mint is the dock,
+uses vertical stalks for relative altitude. Gold is salvage, orange is spill, mint is the dock,
 grey is rock, red is a sentry/Leviathan and violet is the well. The three nearest
 cores and dock have directional indicators; the dock always includes metres.
 With cargo aboard, your brackets switch from gold salvage to the mint dock
-when you have four cores, the crew has enough for quota, or you’re within 40m
+when you have seven cores (the top haul), the crew has enough for quota, or you’re within 40m
 of home. **RELEASE THRUST** signals when you can coast into the 10m field.
 Stay inside until the transfer bar fills. The countdown accounts for Ballast
 Dampers and shows only your ship’s delivery in co-op.
@@ -279,7 +290,7 @@ The Survey suite covers the complete original route and meta payouts, purchases,
 save migration, preview CLI isolation, deterministic drafts, frames, every card,
 F3 projection/camera behavior and Roost modules. The separate 3D suite covers real
 key/mouse events and body/area overlaps, steering/thrust/strafe/clamps/auto-level,
-boundary push, pickup chains/banking, dash shatter, pulse/sentry interactions,
+boundary push, pickup chains/banking, haul tiers and spills, dash shatter, pulse/sentry interactions,
 spire slides and rock bounces, well pull/horizon/respawn/inversion, meteor lanes,
 all Leviathan vents and beam timing/damage, SILENCED, full victory and Scrap,
 scanner contacts/indicators, capture transitions and reduced motion. Temporary

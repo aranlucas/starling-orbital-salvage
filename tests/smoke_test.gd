@@ -412,8 +412,19 @@ func _test_meta() -> void:
 	_check(heavy.cargo_drag == 0.5, "Albatross halves cargo slowdown")
 	heavy.free()
 	cards.route = "deep"
-	cards.score = 18000
-	_check(cards.rank() == "S", "Deep Orbit uses its own rank thresholds")
+	var ranks := []
+	for score in [22000, 21999, 17000, 16999, 12000, 11999]:
+		cards.score = score
+		ranks.append(cards.rank())
+	_check(ranks == ["S", "A", "A", "B", "B", "C"], "Deep Orbit ranks S at 22,000, A at 17,000 and B at 12,000 (got %s)" % [ranks])
+	var survey_haul := Expedition.new()
+	survey_haul.cargo = 7
+	survey_haul.bank_cargo()
+	var deep_haul := Expedition.new()
+	deep_haul.route = "deep"
+	deep_haul.cargo = 7
+	deep_haul.bank_cargo()
+	_check(survey_haul.score == 7 * 50 and deep_haul.score == 7 * 200, "Deep Orbit pays the haul multiplier while Survey keeps a flat 50 per core (survey %d, deep %d)" % [survey_haul.score, deep_haul.score])
 
 
 func _test_expansion() -> void:
