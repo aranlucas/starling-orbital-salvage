@@ -273,9 +273,10 @@ func send_pulse(origin: Vector3, reach: float) -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _pulse(at: int, origin: Vector3, reach: float) -> void:
-	if _sender_seat(at) > 0:
-		game.flight.apply_pulse(origin, reach)
+func _pulse(at: int, _origin: Vector3, reach: float) -> void:
+	var index := _sender_seat(at)
+	if index > 0:
+		game.flight.crew_pulse(index, reach)
 
 
 func send_hit() -> void:
@@ -286,7 +287,7 @@ func send_hit() -> void:
 func _hit(at: int) -> void:
 	var index := _sender_seat(at)
 	if index > 0:
-		game.flight.crew_hit(game.flight.pilots[index])
+		game.flight.report_crew_hit(index)
 
 
 func send_lost() -> void:

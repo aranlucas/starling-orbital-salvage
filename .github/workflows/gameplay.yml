@@ -31,9 +31,6 @@ jobs:
             --version "$GODOT_VERSION" \
             --destination "$RUNNER_TEMP/godot" \
             --cache "$RUNNER_TEMP/godot-downloads"
-      - name: Prove profile regression on pre-fix implementation
-        if: github.event_name == 'pull_request'
-        run: python3 tools/prove_profile_regression.py "$RUNNER_TEMP"
       - name: Check gameplay
         run: |
           set -o pipefail

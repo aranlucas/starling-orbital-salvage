@@ -37,6 +37,18 @@ func _run() -> void:
 	host.flight.pilot.invulnerability = 999
 	mate.invulnerability = 999
 
+	var initial := mate_on_host.health
+	var forged: Array = host.flight.capture_ship(mate_on_host)
+	forged[4] = 999
+	forged[5] = false
+	host.flight.apply_crew_ship(1, forged)
+	_check(mate_on_host.health == initial and mate_on_host.active, "A pose cannot set hull or disable the ship")
+	host.flight.apply_crew_ship(1, [])
+	forged[0] = "invalid"
+	host.flight.apply_crew_ship(1, forged)
+	forged[0] = Vector3(180, 0, 0)
+	host.flight.apply_crew_ship(1, forged)
+	_check(host.flight.smooth[mate_on_host] == mate_on_host.position, "Malformed poses and instant jumps leave the ship in place")
 	mate.position = Vector3(30, 20, 40)
 	await _until(func() -> bool: return mate_on_host.position.distance_to(mate.position) < 0.5)
 	_check(mate_on_host.position.distance_to(mate.position) < 0.5, "The guest's flight reaches the host")
@@ -46,7 +58,10 @@ func _run() -> void:
 
 	var core: FlightCore = host.flight.cores()[0]
 	var core_name := String(core.name)
-	mate.position = core.position
+	core.position = mate_on_host.position + Vector3(40, 0, 0)
+	host.flight.resolve_claim(1, "core", core_name, 0)
+	_check(not core.taken and host.run.cargo == 0, "Distant claims leave the core in play")
+	core.position = mate_on_host.position
 	await _until(func() -> bool: return host.run.cargo == 1 and mate.cargo_load == 1)
 	_check(not is_instance_valid(core) and host.run.cargo == 1 and mate_on_host.cargo_load == 1 and host.flight.pilot.cargo_load == 0, "A core the guest touches is collected on the host, into the guest's hold")
 	await _until(func() -> bool: return guest.flight.actors.get_node_or_null(core_name) == null and guest.run.cargo == 1)
@@ -89,6 +104,9 @@ func _run() -> void:
 	mate.try_pulse()
 	await _until(func() -> bool: return far_rock.velocity.length() > 30)
 	_check(far_rock.velocity.length() > 30, "The guest's ion pulse scatters the host's rocks")
+
+	host.flight.crew_pulse(1, 9999.0)
+	_check(host.flight.pulse_reach == mate_on_host.pulse_radius, "Pulse radius comes from the host build")
 
 	# The host clears the quota; the crew follows into the draft and the next sector.
 	for next in host.flight.cores():
