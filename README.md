@@ -31,9 +31,10 @@ godot --path . -- --crew=2
 
 Deep Orbit flies with a crew of 2–4 over the network. In The Roost, press **C**:
 one player picks **Host a crew** and reads out the address shown; the others
-type it and **Join**. The host launches and picks each upgrade; everyone flies
-their own frame and hull, shares the quota, clock, score and pickup chain, and
-banks only their own hold. The expedition fails only when every ship is lost.
+type it and **Join**. The host launches, sets the contracts, and picks or rerolls
+each upgrade. Everyone flies their own frame and hull and shares the quota, clock,
+score and pickup chain. Each pilot banks only their own hold, at their own haul
+tier. The expedition fails only when every ship is lost.
 Co-op uses UDP port 24680: a home network works as is, while internet play
 needs that port forwarded to the host. Co-op never pauses.
 
@@ -47,7 +48,7 @@ needs that port forwarded to the host. Co-op never pauses.
 | Space | Dash; shatter rocks/sentries and crack Leviathan vents |
 | E | Ion pulse: scatter rocks, stun sentries, attract cores, deflect meteors, invert the well |
 | Esc / P | Pause / resume |
-| 1 / 2 / 3 | Install an offered upgrade at the sector dock |
+| 1 / 2 / 3 | Install an offered upgrade at the sector dock; toggle Deep Orbit contracts in Launch |
 | Enter | Launch / resume / play again |
 | R | Restart from a result screen; reroll the draft for Scrap at a sector dock |
 | H | Return to The Roost from a result screen |
@@ -119,13 +120,15 @@ Every completed or failed run pays:
 
 ```text
 Scrap = round((total banked × 8 + sectors cleared × 40 + (150 if won else 0)
-               + rank bonus) × route multiplier × broker multiplier)
+               + rank bonus) × route multiplier × broker multiplier
+              × (1 + contract bonuses, on a victory only))
 Rank S +150, A +100, B +50, C +0 (wins and losses alike)
 Survey ×1.0; Deep Orbit ×1.25; Broker ×(1 + 0.15 per level)
+Storm Chaser +0.3, Silent Running +0.4, Heavy Haul +0.5 (they add up)
 ```
 
 A rank C Survey victory pays 510 Scrap before Broker, and a rank S one pays 660. An early loss with five banked
-cores pays 40. Results show the payout, the rank's share, balance and progress toward the cheapest
+cores pays 40. Results show the payout, the rank's share, any contract bonus, balance and progress toward the cheapest
 locked item. Purchases appear as station modules in the live 3D Roost scene;
 each unlocked schematic lights one fabricator indicator.
 
@@ -139,6 +142,25 @@ each unlocked schematic lights one fabricator indicator.
 | Hull Plating | 250 | +1 starting and maximum hull on every frame |
 | Scrap Broker I / II | 180 / 300 | +15% / +30% payout; II requires I |
 | Launch Rig | 350 | One seeded random unlocked card at level 1 on launch |
+| Storm Chaser / Silent Running / Heavy Haul licenses | 300 / 350 / 400 | Deep Orbit contracts; each requires Charts |
+
+The whole Workshop costs 3,960 Scrap.
+
+### Contracts
+
+Contracts are optional Deep Orbit rules. Buy a license in the Workshop, then
+toggle the contract in Launch with **1 / 2 / 3** or the mouse. Clicking a locked
+contract opens its license in the Workshop. Contracts stack, the selection is
+saved, and their bonus pays only on a victory.
+
+| Contract | Rule | Scrap on a win |
+| --- | --- | --- |
+| Storm Chaser | A meteor lane in every sector | +30% |
+| Silent Running | No ion pulse; Ion Resonator and Overdrive leave the draft and the Launch Rig | +40% |
+| Heavy Haul | Quotas and loose cores ×1.5, rounded up (14 / 15 / 17 / 18 cores, 9 loose at the Leviathan); +15s on every clock | +50% |
+
+In co-op the host's contracts bind the whole crew. Records count your Deep Orbit
+wins under each contract.
 
 | Frame | Hull | Speed | Dash recharge | Magnet | Trait |
 | --- | --- | --- | --- | --- | --- |
@@ -176,7 +198,8 @@ and deflected meteors 100. Sector landings pay 10 per whole second remaining +
 Deep Orbit ranks: S 22,000 / A 17,000 / B 12,000. Lower scores rank C.
 
 `user://starling.cfg` stores Scrap, Workshop ownership, route/frame selection,
-per-route best score/rank/runs/victories, and sound/motion/Survey-view settings.
+per-route best score/rank/runs/victories, contract wins, the contract selection,
+and sound/motion/Survey-view settings.
 The invert-Y preference is saved alongside these settings. Legacy saves without
 expansion keys load with safe defaults and retain records (normal Y by default).
 `--unlock-all` uses `user://starling-preview-<process id>.cfg` and never writes

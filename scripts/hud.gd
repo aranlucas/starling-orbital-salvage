@@ -71,7 +71,7 @@ func render(run: Expedition, pilot, seconds: float, profile: FlightProfile, delt
 	movement_label.text = "W/S THRUST  A/D STRAFE" if run.route == "deep" else "WASD / ARROWS   MOVE"
 	pause_label.text = "P PAUSE / I INVERT Y" if run.route == "deep" else "P PAUSE / F3 VIEW"
 	var sector := run.sector()
-	core_label.text = "%02d / %02d" % [run.banked, sector.quota]
+	core_label.text = "%02d / %02d" % [run.banked, run.quota()]
 	cargo_label.text = hold_text(run, pilot)
 	cargo_label.add_theme_color_override("font_color", UI.GOLD if pilot.cargo_load > 0 else UI.MUTED)
 	var whole := int(ceil(seconds))
@@ -84,14 +84,21 @@ func render(run: Expedition, pilot, seconds: float, profile: FlightProfile, delt
 	dash_label.add_theme_color_override("font_color", UI.CYAN if pilot.cooldown <= 0 else UI.MUTED)
 	pulse_label.text = "E   ION PULSE" if pilot.pulse_cooldown <= 0 else "E   PULSE  %.1fs" % pilot.pulse_cooldown
 	pulse_label.add_theme_color_override("font_color", Color("b0a9ff") if pilot.pulse_cooldown <= 0 else UI.MUTED)
+	if not run.pulse_allowed():
+		pulse_label.text = "E   PULSE OFFLINE"
+		pulse_label.add_theme_color_override("font_color", UI.MUTED)
+		pulse_bar.value = 0
 	mute_label.text = "M   SOUND OFF" if profile.muted else "M   SOUND ON"
 	best_label.text = "BEST  %05d" % int(profile.route_records.get(run.route, {"best": 0}).best)
-	var instruction := "RECOVER & BANK %d CORES" % sector.quota
-	if run.cargo + run.banked >= int(sector.quota) and run.cargo > 0:
+	var instruction := "RECOVER & BANK %d CORES" % run.quota()
+	if run.cargo + run.banked >= run.quota() and run.cargo > 0:
 		instruction = "ALL CARGO ABOARD — RETURN TO THE DOCK"
 		if run.route == "deep" and pilot.cargo_load == 0:
 			instruction = "QUOTA ABOARD — WAITING FOR CREW TO BANK"
 	objective.text = "%02d / %02d   %s   /   %s" % [run.sector_index + 1, run.sectors().size(), sector.name, instruction]
+	var tags := run.active_contracts().map(func(id: String) -> String: return Expedition.CONTRACTS[id].tag)
+	if not tags.is_empty():
+		objective.text += "   /   " + " · ".join(tags)
 	objective.add_theme_color_override("font_color", sector.color)
 	combo_label.text = "x%d PICKUP CHAIN   /   %d LINKED" % [run.multiplier(), run.chain] if run.chain > 0 else "LINK PICKUPS FOR A MULTIPLIER"
 	combo_label.add_theme_color_override("font_color", UI.GOLD if run.chain > 0 else UI.MUTED)

@@ -14,8 +14,11 @@ const ITEMS := {
 	"overdrive": {"name": "Overdrive Core", "cost": 220, "effect": "Chained pickups fire free pulses", "module": "Fabricator"},
 	"plating": {"name": "Hull Plating", "cost": 250, "effect": "+1 permanent starting / max hull", "module": "Plating"},
 	"broker1": {"name": "Scrap Broker I", "cost": 180, "effect": "+15% Scrap payout", "module": "Broker"},
-	"broker2": {"name": "Scrap Broker II", "cost": 300, "effect": "+30% total Scrap payout", "module": "Broker"},
+	"broker2": {"name": "Scrap Broker II", "cost": 300, "effect": "+30% total Scrap payout", "module": "Broker", "requires": "broker1"},
 	"rig": {"name": "Launch Rig", "cost": 350, "effect": "Start with a random unlocked card", "module": "Rig"},
+	"storm": {"name": "Storm Chaser License", "cost": 300, "effect": "Contract: meteor lanes everywhere · +30% Scrap", "module": "Charts", "requires": "charts"},
+	"silent": {"name": "Silent Running License", "cost": 350, "effect": "Contract: no ion pulse · +40% Scrap", "module": "Charts", "requires": "charts"},
+	"heavy": {"name": "Heavy Haul License", "cost": 400, "effect": "Contract: +50% quota, +15s clocks · +50% Scrap", "module": "Charts", "requires": "charts"},
 }
 ## Scrap a run's rank adds before the route and Broker multipliers.
 const RANK_SCRAP := {"S": 150, "A": 100, "B": 50}
@@ -37,6 +40,10 @@ var owned: Array[String] = []
 var route_records: Dictionary = {}
 var selected_route := "survey"
 var selected_frame := "starling"
+## Licensed contracts picked for the next Deep Orbit launch, in CONTRACTS order.
+var selected_contracts: Array[String] = []
+## Deep Orbit victories flown under each contract.
+var contract_wins := {"storm": 0, "silent": 0, "heavy": 0}
 var last_scrap := 0
 ## The rank's share of last_scrap, after multipliers.
 var last_rank_scrap := 0
@@ -93,6 +100,16 @@ func load_profile() -> void:
 		selected_route = "survey"
 	if not FRAMES.has(selected_frame) or (selected_frame != "starling" and not owns(selected_frame)):
 		selected_frame = "starling"
+	var saved_contracts: Variant = file.get_value("settings", "contracts", [])
+	selected_contracts.clear()
+	if saved_contracts is Array or saved_contracts is PackedStringArray:
+		for id in Expedition.CONTRACTS:
+			if id in saved_contracts and owns(id):
+				selected_contracts.append(id)
+	var saved_wins: Variant = file.get_value("mission", "contract_wins", {})
+	contract_wins = {}
+	for id in Expedition.CONTRACTS:
+		contract_wins[id] = _saved_count(saved_wins.get(id, 0)) if saved_wins is Dictionary else 0
 
 # ConfigFile values are Variants even when the file parses successfully.
 func _saved_count(value: Variant, fallback: int = 0) -> int:
@@ -102,7 +119,10 @@ func owns(id: String) -> bool:
 	return id in owned
 
 func can_buy(id: String) -> bool:
-	return ITEMS.has(id) and not owns(id) and scrap >= int(ITEMS[id].cost) and (id != "broker2" or owns("broker1"))
+	return ITEMS.has(id) and not owns(id) and scrap >= int(ITEMS[id].cost) and _prerequisite_met(id)
+
+func _prerequisite_met(id: String) -> bool:
+	return not ITEMS[id].has("requires") or owns(ITEMS[id].requires)
 
 ## Pays Scrap outside the Workshop, such as a dock reroll.
 func spend(amount: int) -> bool:
@@ -130,17 +150,40 @@ func unlocked_cards() -> Array[String]:
 func broker_level() -> int:
 	return 2 if owns("broker2") else (1 if owns("broker1") else 0)
 
-func payout(banked: int, cleared: int, won: bool, route: String, rank: String = "C") -> int:
-	return int(round((banked * 8 + cleared * 40 + (150 if won else 0) + int(RANK_SCRAP.get(rank, 0))) * (1.25 if route == "deep" else 1.0) * (1.0 + 0.15 * broker_level())))
+## `bonus` is the contracts' share, paid only on a victory.
+func payout(banked: int, cleared: int, won: bool, route: String, rank: String = "C", bonus: float = 0.0) -> int:
+	return int(round((banked * 8 + cleared * 40 + (150 if won else 0) + int(RANK_SCRAP.get(rank, 0))) * (1.25 if route == "deep" else 1.0) * (1.0 + 0.15 * broker_level()) * (1.0 + (bonus if won else 0.0))))
 
 func next_item() -> String:
 	var cheapest := ""
 	for id in ITEMS:
-		if not owns(id) and (id != "broker2" or owns("broker1")) and (cheapest == "" or ITEMS[id].cost < ITEMS[cheapest].cost):
+		if not owns(id) and _prerequisite_met(id) and (cheapest == "" or ITEMS[id].cost < ITEMS[cheapest].cost):
 			cheapest = id
 	return cheapest
 
-func record_run(score: int, won: bool, route: String = "survey", banked: int = 0, cleared: int = 0, rank: String = "C") -> void:
+func active_contracts() -> Array[String]:
+	var active: Array[String] = []
+	for id in selected_contracts:
+		if owns(id):
+			active.append(id)
+	return active
+
+## Only a licensed contract can be picked.
+func toggle_contract(id: String) -> void:
+	if not Expedition.CONTRACTS.has(id) or not owns(id):
+		return
+	var picked := selected_contracts.duplicate()
+	if id in picked:
+		picked.erase(id)
+	else:
+		picked.append(id)
+	selected_contracts.clear()
+	for contract in Expedition.CONTRACTS:
+		if contract in picked:
+			selected_contracts.append(contract)
+	save()
+
+func record_run(score: int, won: bool, route: String = "survey", banked: int = 0, cleared: int = 0, rank: String = "C", contracts: Array = []) -> void:
 	best = maxi(best, score)
 	runs += 1
 	if won:
@@ -154,8 +197,13 @@ func record_run(score: int, won: bool, route: String = "survey", banked: int = 0
 	record.runs += 1
 	record.victories += 1 if won else 0
 	route_records[route] = record
-	last_scrap = payout(banked, cleared, won, route, rank)
-	last_rank_scrap = last_scrap - payout(banked, cleared, won, route)
+	var flown: Array = contracts.filter(func(id: Variant) -> bool: return id is String and Expedition.CONTRACTS.has(id)) if route == "deep" else []
+	if won:
+		for id in flown:
+			contract_wins[id] += 1
+	var bonus := Expedition.bonus_for(flown)
+	last_scrap = payout(banked, cleared, won, route, rank, bonus)
+	last_rank_scrap = last_scrap - payout(banked, cleared, won, route, "C", bonus)
 	scrap += last_scrap
 	save()
 
@@ -168,6 +216,8 @@ func save() -> void:
 		file.set_value("settings", key, get(key))
 	file.set_value("settings", "route", selected_route)
 	file.set_value("settings", "frame", selected_frame)
+	file.set_value("settings", "contracts", selected_contracts)
+	file.set_value("mission", "contract_wins", contract_wins)
 	file.set_value("workshop", "scrap", scrap)
 	file.set_value("workshop", "owned", owned)
 	var error := file.save(path)

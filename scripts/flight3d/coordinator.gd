@@ -49,6 +49,7 @@ func build() -> void:
 		var ship := FlightPilot.new()
 		var entry: Dictionary = session.roster[seat] if session.active() else {"frame": game.run.frame, "plating": game.run.plating}
 		ship.configure(game.run.upgrades, game.carried_hull, entry.frame, entry.plating)
+		ship.pulse_enabled = game.run.pulse_allowed()
 		ship.name = "ship_%d" % seat
 		ship.local_control = seat == session.seat
 		ship.remote = session.active() and seat != session.seat
@@ -100,7 +101,7 @@ func build() -> void:
 		return
 	_build_features()
 	var sector: Dictionary = game.run.sector()
-	for i in int(sector.get("loose_cores", sector.quota)):
+	for i in game.run.loose_cores():
 		spawn_core(safe_point())
 	for i in int(sector.rocks):
 		var rock := FlightRock.new()
@@ -134,13 +135,6 @@ func _build_features() -> void:
 			_cue("inversion")
 			_say("WELL INVERTED / 1.5s outward flow", Color("78f5dd"), 1.5))
 		_add_streamed(well)
-		var lane := FlightLane.new()
-		lane.pilots = pilots
-		lane.warned.connect(func() -> void:
-			_cue("warning")
-			_say("METEOR INBOUND / Leave the amber cylinder", Color("ffc780"), 1.4))
-		lane.deflected.connect(shatter)
-		_add_streamed(lane)
 	elif game.run.sector().feature == "leviathan":
 		boss = FlightLeviathan.new()
 		boss.pilots = pilots
@@ -159,6 +153,14 @@ func _build_features() -> void:
 		boss.beam_lane.warned.connect(func() -> void:
 			_cue("beam")
 			_say("BEAM INBOUND / Leave the amber cylinder", Color("ffc780"), 1.4))
+	if game.run.storm():
+		var lane := FlightLane.new()
+		lane.pilots = pilots
+		lane.warned.connect(func() -> void:
+			_cue("warning")
+			_say("METEOR INBOUND / Leave the amber cylinder", Color("ffc780"), 1.4))
+		lane.deflected.connect(shatter)
+		_add_streamed(lane)
 ## Streamed actors share a name with their puppets on every crewmate's machine.
 func _add_streamed(actor: Node3D) -> void:
 	actor.name = "net_%d" % next_id

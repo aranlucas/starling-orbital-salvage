@@ -371,6 +371,7 @@ func _test_meta() -> void:
 	for rank in ["S", "A", "B", "C"]:
 		ranked.append(p.payout(30, 3, true, "survey", rank))
 	_check(ranked == [660, 610, 560, 510] and p.payout(42, 4, true, "deep", "S") == 995, "Rank S / A / B adds 150 / 100 / 50 Scrap before the route multiplier (got %s)" % [ranked])
+	_check(p.payout(42, 4, true, "deep", "C", 0.3) == 1050 and p.payout(42, 4, true, "deep", "S", 1.2) == 2189 and p.payout(42, 4, false, "deep", "C", 1.2) == 620, "Contract bonuses multiply a Deep Orbit victory's Scrap and skip losses")
 	_check(not p.purchase("chain") and not p.purchase("missing"), "Unaffordable and unknown purchases are rejected")
 	p.scrap = 1000
 	_check(p.purchase("chain") and p.scrap == 880 and not p.purchase("chain"), "Purchasing deducts the cost exactly once")
@@ -385,6 +386,63 @@ func _test_meta() -> void:
 	legacy_winner.save(p.path)
 	loaded.load_profile()
 	_check(loaded.victories == 2 and loaded.owns("charts"), "Legacy Survey victories receive their free Deep Orbit Charts")
+	var licenses := FlightProfile.new()
+	licenses.path = test_path + "-licenses"
+	licenses.scrap = 5000
+	var needs_charts := not licenses.can_buy("storm") and not licenses.purchase("heavy")
+	licenses.purchase("charts")
+	var workshop_total := 0
+	for id in FlightProfile.ITEMS:
+		workshop_total += int(FlightProfile.ITEMS[id].cost)
+	_check(needs_charts and licenses.purchase("storm") and licenses.scrap == 4450 and workshop_total == 3960, "Contract licenses need Charts first and the Workshop totals 3,960 Scrap (got %d)" % workshop_total)
+	licenses.toggle_contract("silent")
+	licenses.toggle_contract("storm")
+	var picked := licenses.selected_contracts.duplicate()
+	licenses.toggle_contract("storm")
+	licenses.toggle_contract("storm")
+	var reloaded := FlightProfile.new()
+	reloaded.path = licenses.path
+	reloaded.load_profile()
+	_check(picked == ["storm"] and reloaded.selected_contracts == ["storm"], "Only licensed contracts toggle, and the selection survives reload (%s / %s)" % [picked, reloaded.selected_contracts])
+	licenses.record_run(22000, true, "deep", 42, 4, "S", ["storm", "heavy"])
+	var contract_pay := licenses.last_scrap
+	licenses.record_run(5000, false, "deep", 10, 1, "C", ["silent"])
+	reloaded.load_profile()
+	_check(contract_pay == 1791 and licenses.last_scrap == 150 and reloaded.contract_wins == {"storm": 1, "silent": 0, "heavy": 1}, "A Deep win under Storm and Heavy pays +80%% and counts both; a loss counts none (paid %d, wins %s)" % [contract_pay, reloaded.contract_wins])
+	var messy := ConfigFile.new()
+	messy.set_value("workshop", "owned", ["charts", "heavy"])
+	messy.set_value("settings", "contracts", ["heavy", "heavy", "storm", "bogus", 42])
+	messy.set_value("mission", "contract_wins", {"heavy": 2, "storm": -1, "silent": "x", "bogus": 5})
+	messy.save(licenses.path)
+	reloaded.load_profile()
+	var tidy := reloaded.selected_contracts == ["heavy"] and reloaded.contract_wins == {"storm": 0, "silent": 0, "heavy": 2}
+	messy.set_value("settings", "contracts", 42)
+	messy.set_value("mission", "contract_wins", "broken")
+	messy.save(licenses.path)
+	reloaded.load_profile()
+	_check(tidy and reloaded.selected_contracts.is_empty() and reloaded.contract_wins == {"storm": 0, "silent": 0, "heavy": 0}, "Malformed contract saves keep only licensed, known, unique picks and whole win counts")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(licenses.path))
+	var heavy_run := Expedition.new()
+	heavy_run.route = "deep"
+	heavy_run.contracts.assign(["heavy"])
+	var heavy_quotas := []
+	for i in 4:
+		heavy_run.sector_index = i
+		heavy_quotas.append(heavy_run.quota())
+	var survey_heavy := Expedition.new()
+	survey_heavy.contracts.assign(["heavy"])
+	_check(heavy_quotas == [14, 15, 17, 18] and heavy_run.loose_cores() == 9 and heavy_run.sector_seconds() == 95.0 and survey_heavy.quota() == 8, "Heavy Haul raises Deep quotas and the Leviathan's loose cores by half, rounded up, adds 15s, and leaves Survey alone (%s)" % [heavy_quotas])
+	var silent_profile := FlightProfile.new()
+	silent_profile.owned.assign(FlightProfile.ITEMS.keys())
+	silent_profile.selected_route = "deep"
+	silent_profile.selected_contracts.assign(["silent"])
+	var silenced := true
+	for seed_value in 60:
+		var quiet := Expedition.new()
+		quiet.configure(silent_profile, seed_value)
+		var quiet_deal := quiet.upgrade_offers()
+		silenced = silenced and not quiet.pulse_allowed() and int(quiet.upgrades.pulse) + int(quiet.upgrades.overdrive) == 0 and not "pulse" in quiet_deal and not "overdrive" in quiet_deal
+	_check(silenced, "Silent Running removes the pulse and keeps Ion Resonator and Overdrive out of the draft and the Launch Rig across 60 seeds")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.path))
 	_check(game.profile.scrap == 0 and game.profile.owned.is_empty() and not game.profile.view_3d, "Legacy saves without meta keys load safe defaults")
 	var rig_profile := FlightProfile.new()
@@ -483,6 +541,10 @@ func _test_expansion() -> void:
 	game._show_screen()
 	await _click_button(game.hud.screens.hub_root.get_children().filter(func(n: Node) -> bool: return n is Button and "BUY" in n.text)[0])
 	_check(game.profile.owns("wing"), "Mouse purchases a Workshop schematic")
+	game.hud.screens.workshop_index = FlightProfile.ITEMS.keys().find("broker2")
+	game._show_screen()
+	var gated: Array = game.hud.screens.hub_root.get_children().filter(func(n: Node) -> bool: return n is Button and "REQUIRES SCRAP BROKER I" in n.text)
+	_check(gated.size() == 1 and gated[0].disabled, "A Workshop item says which purchase it needs first")
 	await _capture("workshop")
 	await _key(KEY_L)
 	await _key(KEY_F)
@@ -495,6 +557,24 @@ func _test_expansion() -> void:
 	await _capture("roost-upgraded")
 	await _key(KEY_T)
 	_check(game.hud.screens.hub_section == "records" and game.profile.route_records.has("survey"), "Records section exposes the saved per-route flight log")
+	await _key(KEY_L)
+	# Contracts: 1 / 2 / 3 or the mouse in Launch; an unlicensed one opens its license.
+	game.profile.selected_route = "deep"
+	game.profile.purchase("storm")
+	game.profile.contract_wins.heavy = 2
+	game._show_screen()
+	await _key(KEY_1)
+	var storm_on: bool = game.profile.selected_contracts == ["storm"]
+	var storm_buttons: Array = game.hud.screens.hub_root.get_children().filter(func(n: Node) -> bool: return n is Button and "STORM" in n.text)
+	_check(not storm_buttons.is_empty(), "Launch shows the Storm Chaser contract for Deep Orbit")
+	if not storm_buttons.is_empty():
+		await _click_button(storm_buttons[0])
+	_check(storm_on and game.profile.selected_contracts.is_empty(), "Key 1 and the mouse toggle the licensed Storm Chaser contract")
+	await _key(KEY_2)
+	_check(game.hud.screens.hub_section == "workshop" and FlightProfile.ITEMS.keys()[game.hud.screens.workshop_index] == "silent" and game.profile.selected_contracts.is_empty(), "Key 2 on an unlicensed contract opens the Workshop at Silent Running")
+	await _key(KEY_T)
+	var record_lines: Array = game.hud.screens.hub_root.get_children().filter(func(n: Node) -> bool: return n is Label).map(func(n: Node) -> String: return n.text)
+	_check(record_lines.any(func(text: String) -> bool: return "HEAVY HAUL 2" in text), "Records list contract wins")
 	await _key(KEY_L)
 	game.profile.selected_route = "survey"
 	game.profile.selected_frame = "starling"

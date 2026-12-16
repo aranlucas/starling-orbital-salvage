@@ -24,11 +24,22 @@ func _run() -> void:
 	guest.start_mission()
 	_check(guest.state == "menu", "A crewmate cannot launch an expedition by itself")
 
+	# The host's contracts bind the whole crew.
+	host.profile.selected_contracts.assign(["heavy", "silent"])
+	host.start_mission()
+	await _until(func() -> bool: return guest.state == "running" and guest.run.quota() == 14)
+	guest.flight.pilot.pulse_cooldown = 0
+	guest.flight.pilot.try_pulse()
+	guest.session.send_pulse(Vector3.ZERO, 60)
+	await _steps(5)
+	_check(host.run.quota() == 14 and guest.run.quota() == 14 and guest.flight.pulse_left == 0 and host.flight.pulse_left == 0, "The host's Heavy Haul and Silent Running bind the guest: quota 14 and no pulse, even one sent by hand")
+	host.profile.selected_contracts.clear()
+
 	host.start_mission()
 	for id in host.run.upgrades:
 		host.run.upgrades[id] = 0
 	host._launch_sector()
-	await _until(func() -> bool: return guest.state == "running" and guest.flight.cores().size() == host.flight.cores().size())
+	await _until(func() -> bool: return guest.state == "running" and guest.session.epoch == host.session.epoch and guest.flight.cores().size() == host.flight.cores().size())
 	var mate: FlightPilot = guest.flight.pilot
 	var mate_on_host: FlightPilot = host.flight.pilots[1]
 	_check(host.run.route == "deep" and guest.run.upgrades == host.run.upgrades and _same_cores(), "The guest launches into the host's Deep Orbit sector with the same cores")

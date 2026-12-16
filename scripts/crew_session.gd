@@ -286,7 +286,7 @@ func send_pulse(origin: Vector3, reach: float) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _pulse(at: int, origin: Vector3, reach: float) -> void:
-	if _sender_seat(at) > 0:
+	if _sender_seat(at) > 0 and game.run.pulse_allowed():
 		game.flight.apply_pulse(origin, reach)
 
 

@@ -62,7 +62,7 @@ func _recommends_dock(cores: Array[FlightCore]) -> bool:
 	var run: Expedition = flight.game.run
 	return pilot.active and pilot.cargo_load > 0 and (
 		dock_hint.visible or cores.is_empty() or pilot.cargo_load >= Expedition.HAUL_TIERS[-1]
-		or run.cargo + run.banked >= int(run.sector().quota)
+		or run.cargo + run.banked >= run.quota()
 	)
 
 func label_at(point: Vector2, text: String, color: Color, size_px: int = 11) -> void:

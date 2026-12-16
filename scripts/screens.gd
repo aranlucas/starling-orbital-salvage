@@ -142,6 +142,8 @@ func present(state: String, run: Expedition, profile: FlightProfile, reason: Str
 		var earned := "+%d SCRAP EARNED" % profile.last_scrap
 		if profile.last_rank_scrap > 0:
 			earned += "  ·  RANK %s +%d" % [run.rank(), profile.last_rank_scrap]
+		if state == "won" and run.contract_bonus() > 0:
+			earned += "  ·  CONTRACTS +%d%%" % roundi(run.contract_bonus() * 100)
 		description.text = ("All %d cores home." % run.total_banked if state == "won" else reason) + "\n%s  ·  BALANCE %d\n%s" % [earned, profile.scrap, progress]
 		footer.text = "ENTER / R  RESTART     ·     H  ROOST / WORKSHOP"
 	_wait_for_host(state)
@@ -219,14 +221,19 @@ func _build_hub(profile: FlightProfile) -> void:
 			var route_button := UI.button(hub_root, "DEEP ORBIT  ·  CREW OF %d" % session.roster.size() if session and session.active() else ("SURVEY ROUTE" if profile.selected_route == "survey" else "DEEP ORBIT"), Rect2(44, 216, 540, 44))
 			route_button.pressed.connect(func() -> void: cycle_route(profile))
 			UI.label(hub_root, "3 sectors · the familiar salvage lane" if profile.selected_route == "survey" else "4 sectors · spires, a gravity well, the Leviathan", Vector2(44, 272), 14, UI.MUTED)
-			if not profile.owns("charts"):
+			var deep := _deep_launch(profile)
+			if deep:
+				_build_contracts(profile)
+			elif not profile.owns("charts"):
 				UI.label(hub_root, "Deep Orbit: 250 Scrap or your first Survey victory", Vector2(44, 300), 12, UI.GOLD)
-			UI.label(hub_root, "SHIP FRAME  /  F TO SWITCH", Vector2(44, 343), 11, UI.CYAN)
-			var frame_button := UI.button(hub_root, profile.selected_frame.to_upper(), Rect2(44, 370, 540, 44))
+			# Frame label, button top and height, stats, controls: lower for contracts.
+			var rows: Array = [390, 410, 36, 454, 482] if deep else [343, 370, 44, 430, 465]
+			UI.label(hub_root, "SHIP FRAME  /  F TO SWITCH", Vector2(44, rows[0]), 11, UI.CYAN)
+			var frame_button := UI.button(hub_root, profile.selected_frame.to_upper(), Rect2(44, rows[1], 540, rows[2]))
 			frame_button.pressed.connect(func() -> void: cycle_frame(profile))
 			var stats: Dictionary = FlightProfile.FRAMES[profile.selected_frame]
-			UI.label(hub_root, "%d HULL   ·   %.2f SPEED   ·   %.1fs DASH   ·   %.1f%s MAGNET" % [int(stats.hull) + (1 if profile.owns("plating") else 0), stats.speed, stats.recharge, (stats.magnet / 6.5 if profile.selected_route == "deep" else stats.magnet), ("m" if profile.selected_route == "deep" else "px")], Vector2(44, 430), 13, UI.GOLD)
-			UI.label(hub_root, ("Mouse / arrows steer · W/S thrust/brake · A/D strafe" if profile.selected_route == "deep" else "WASD / arrows move · SPACE dash · E pulse · F3 view"), Vector2(44, 465), 12, UI.MUTED)
+			UI.label(hub_root, "%d HULL   ·   %.2f SPEED   ·   %.1fs DASH   ·   %.1f%s MAGNET" % [int(stats.hull) + (1 if profile.owns("plating") else 0), stats.speed, stats.recharge, (stats.magnet / 6.5 if profile.selected_route == "deep" else stats.magnet), ("m" if profile.selected_route == "deep" else "px")], Vector2(44, rows[3]), 13, UI.GOLD)
+			UI.label(hub_root, ("Mouse / arrows steer · W/S thrust/brake · A/D strafe" if profile.selected_route == "deep" else "WASD / arrows move · SPACE dash · E pulse · F3 view"), Vector2(44, rows[4]), 12, UI.MUTED)
 		"workshop":
 			var ids := FlightProfile.ITEMS.keys()
 			workshop_index = clampi(workshop_index, 0, ids.size() - 1)
@@ -251,6 +258,9 @@ func _build_hub(profile: FlightProfile) -> void:
 			UI.label(hub_root, FlightProfile.ITEMS[selected].effect, Vector2(44, 420), 14, UI.GOLD)
 			var buy := UI.button(hub_root, "OWNED" if profile.owns(selected) else "SPACE   BUY FOR %d SCRAP" % FlightProfile.ITEMS[selected].cost, Rect2(44, 453, 540, 38), UI.GOLD)
 			buy.disabled = not profile.can_buy(selected)
+			var needs := String(FlightProfile.ITEMS[selected].get("requires", ""))
+			if needs != "" and not profile.owns(needs) and not profile.owns(selected):
+				buy.text = "REQUIRES " + String(FlightProfile.ITEMS[needs].name).to_upper()
 			buy.pressed.connect(func() -> void: buy_selected(profile))
 			scroll.set_deferred("scroll_vertical", maxi(0, workshop_index * 35 - 100))
 			footer.text = "↑ ↓  SELECT   ·   SPACE  BUY   ·   L / B / T  SECTION   ·   ENTER  LAUNCH"
@@ -261,6 +271,10 @@ func _build_hub(profile: FlightProfile) -> void:
 				var record: Dictionary = profile.route_records.get(route, {"best": 0, "rank": "—", "runs": 0, "victories": 0})
 				UI.label(hub_root, "SURVEY ROUTE" if i == 0 else "DEEP ORBIT", Vector2(44, 238 + i * 105), 20)
 				UI.label(hub_root, "BEST %05d   ·   RANK %s   ·   %d RUNS / %d WINS" % [record.best, record.rank, record.runs, record.victories], Vector2(44, 277 + i * 105), 13, UI.GOLD)
+			var wins: Array[String] = []
+			for id in Expedition.CONTRACTS:
+				wins.append("%s %d" % [Expedition.CONTRACTS[id].name, int(profile.contract_wins.get(id, 0))])
+			UI.label(hub_root, "CONTRACT WINS   " + "  ·  ".join(wins), Vector2(44, 420), 12, UI.GOLD)
 			UI.label(hub_root, "%d TOTAL FLIGHTS  /  %d VICTORIES" % [profile.runs, profile.victories], Vector2(44, 459), 14, UI.MUTED)
 		"crew":
 			_build_crew()
@@ -336,4 +350,45 @@ func hub_key(key: int, profile: FlightProfile) -> void:
 		KEY_SPACE:
 			if hub_section == "workshop":
 				buy_selected(profile)
+		KEY_1, KEY_2, KEY_3:
+			if hub_section == "launch" and _deep_launch(profile) and not (session and session.is_client()):
+				pick_contract(profile, Expedition.CONTRACTS.keys()[key - KEY_1])
 	hub_changed.emit()
+
+
+## A licensed contract toggles; an unlicensed one opens its license in the Workshop.
+func pick_contract(profile: FlightProfile, id: String) -> void:
+	if profile.owns(id):
+		profile.toggle_contract(id)
+	else:
+		hub_section = "workshop"
+		workshop_index = FlightProfile.ITEMS.keys().find(id)
+	hub_changed.emit()
+
+
+## A crew always flies Deep Orbit.
+func _deep_launch(profile: FlightProfile) -> bool:
+	return profile.selected_route == "deep" or (session != null and session.active())
+
+
+func _build_contracts(profile: FlightProfile) -> void:
+	if session and session.is_client():
+		UI.label(hub_root, "CONTRACTS  /  THE HOST SETS THEM FOR THE CREW", Vector2(44, 302), 11, UI.CYAN)
+		return
+	UI.label(hub_root, "CONTRACTS  /  1 2 3 TO TOGGLE  ·  EXTRA SCRAP ON A WIN", Vector2(44, 302), 11, UI.CYAN)
+	var ids := Expedition.CONTRACTS.keys()
+	for i in ids.size():
+		var id: String = ids[i]
+		var data: Dictionary = Expedition.CONTRACTS[id]
+		var text := "%d  %s  +%d%%" % [i + 1, data.tag, roundi(data.bonus * 100)] if profile.owns(id) else "%d  %s  ·  LOCKED" % [i + 1, data.tag]
+		var toggle := UI.button(hub_root, text, Rect2(44 + i * 182, 322, 176, 32), UI.GOLD if id in profile.selected_contracts else Color("6e8795"))
+		toggle.add_theme_font_size_override("font_size", 13)
+		toggle.pressed.connect(func() -> void: pick_contract(profile, id))
+	var active := profile.active_contracts()
+	var rules: Array[String] = []
+	for id in active:
+		rules.append(Expedition.CONTRACTS[id].rule)
+	var summary := "No contracts: the standard haul and payout"
+	if not active.is_empty():
+		summary = "+%d%% SCRAP ON A WIN  ·  %s" % [roundi(Expedition.bonus_for(active) * 100), "  ·  ".join(rules)]
+	UI.label(hub_root, summary, Vector2(44, 362), 12, UI.GOLD if not active.is_empty() else UI.MUTED)

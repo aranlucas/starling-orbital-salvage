@@ -28,6 +28,16 @@ const UPGRADES := {
 const CHAIN_WINDOW := 4.5
 ## Deep Orbit counted cores in one delivery for x2, x3 and x4 haul pay.
 const HAUL_TIERS := [3, 5, 7]
+## Deep Orbit contracts: licensed rules that raise a victory's Scrap.
+const CONTRACTS := {
+	"storm": {"name": "STORM CHASER", "tag": "STORM", "rule": "Meteors everywhere", "bonus": 0.3},
+	"silent": {"name": "SILENT RUNNING", "tag": "SILENT", "rule": "No pulse", "bonus": 0.4},
+	"heavy": {"name": "HEAVY HAUL", "tag": "HEAVY", "rule": "+50% quota, +15s", "bonus": 0.5},
+}
+## Cards Silent Running keeps out of the draft and the Launch Rig.
+const SILENT_CARDS := ["pulse", "overdrive"]
+const HEAVY_SCALE := 1.5
+const HEAVY_SECONDS := 15.0
 ## What a co-op host shares with its crew; frame, plating and cards stay per player.
 const SHARED := ["route", "sector_index", "sectors_cleared", "cargo", "banked", "score", "chain", "chain_left", "peak_multiplier", "total_banked", "last_bonus"]
 
@@ -39,6 +49,8 @@ var unlocked: Array[String] = ["magnet", "dash", "hull", "pulse"]
 var cached_offers: Array[String] = []
 ## Paid redraws at this dock; each doubles the next one's price.
 var rerolls := 0
+## The host's picks; they bind only Deep Orbit.
+var contracts: Array[String] = []
 var sectors_cleared := 0
 var sector_index := 0
 var cargo := 0
@@ -60,14 +72,59 @@ func sectors() -> Array:
 	return DEEP_SECTORS if route == "deep" else SECTORS
 
 
-func configure(profile: FlightProfile, seed_value: int) -> void:
-	route = profile.selected_route
+## A crew always flies Deep Orbit, so its contracts apply from the first draw.
+func configure(profile: FlightProfile, seed_value: int, crew: bool = false) -> void:
+	route = "deep" if crew else profile.selected_route
 	frame = profile.selected_frame
 	plating = profile.owns("plating")
+	contracts = profile.active_contracts()
 	unlocked = profile.unlocked_cards()
+	if contract("silent"):
+		unlocked.assign(unlocked.filter(func(id: String) -> bool: return not id in SILENT_CARDS))
 	rng.seed = seed_value
 	if profile.owns("rig"):
 		upgrades[unlocked[rng.randi_range(0, unlocked.size() - 1)]] = 1
+
+
+func contract(id: String) -> bool:
+	return route == "deep" and id in contracts
+
+
+func active_contracts() -> Array[String]:
+	return contracts.duplicate() if route == "deep" else [] as Array[String]
+
+
+static func bonus_for(ids: Array) -> float:
+	var bonus := 0.0
+	for id in ids:
+		if CONTRACTS.has(id):
+			bonus += float(CONTRACTS[id].bonus)
+	return bonus
+
+
+func contract_bonus() -> float:
+	return bonus_for(active_contracts())
+
+
+func quota() -> int:
+	return _heavy(int(sector().quota))
+
+
+func loose_cores() -> int:
+	return _heavy(int(sector().get("loose_cores", sector().quota)))
+
+
+func _heavy(count: int) -> int:
+	return ceili(count * HEAVY_SCALE) if contract("heavy") else count
+
+
+func pulse_allowed() -> bool:
+	return not contract("silent")
+
+
+## Meteor lanes: the sector's own storm, or Storm Chaser in every sector.
+func storm() -> bool:
+	return bool(sector().storm) or contract("storm")
 
 
 func chain_window() -> float:
@@ -83,7 +140,7 @@ func bank_seconds() -> float:
 
 
 func sector_seconds() -> float:
-	return float(sector().seconds) + 8 * int(upgrades.chrono)
+	return float(sector().seconds) + 8 * int(upgrades.chrono) + (HEAVY_SECONDS if contract("heavy") else 0.0)
 
 
 func collect() -> int:
@@ -157,7 +214,7 @@ func drop_hold(count: int) -> void:
 
 
 func quota_met() -> bool:
-	return banked >= int(sector().quota)
+	return banked >= quota()
 
 
 func complete_sector(seconds: float, hull: int) -> int:
@@ -247,7 +304,7 @@ func advance(upgrade: String) -> bool:
 
 
 func shared_state() -> Dictionary:
-	var state := {"upgrades": upgrades.duplicate(), "offers": cached_offers.duplicate()}
+	var state := {"upgrades": upgrades.duplicate(), "offers": cached_offers.duplicate(), "contracts": contracts.duplicate()}
 	for key in SHARED:
 		state[key] = get(key)
 	return state
@@ -258,6 +315,7 @@ func load_shared(state: Dictionary) -> void:
 		set(key, state[key])
 	upgrades = state.upgrades.duplicate()
 	cached_offers.assign(state.offers)
+	contracts.assign(state.get("contracts", []))
 
 
 ## The few fields that change mid-sector, streamed many times a second.

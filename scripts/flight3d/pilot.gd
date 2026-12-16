@@ -33,6 +33,8 @@ var cooldown_max := 1.3
 var cooldown := 0.0
 var pulse_cooldown_max := 7.0
 var pulse_cooldown := 0.0
+## False under Silent Running.
+var pulse_enabled := true
 var dash_duration := 0.25
 var dash_remaining := 0.0
 var invulnerability := 0.0
@@ -131,7 +133,7 @@ func try_dash() -> void:
 	dashed.emit()
 
 func try_pulse() -> void:
-	if not active or pulse_cooldown > 0:
+	if not active or not pulse_enabled or pulse_cooldown > 0:
 		return
 	pulse_cooldown = pulse_cooldown_max
 	pulse_fired.emit()

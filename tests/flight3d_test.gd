@@ -197,6 +197,7 @@ func _run() -> void:
 	await _capture("victory")
 	await _test_cards()
 	await _test_haul()
+	await _test_contracts()
 	await _test_crew()
 	await _test_dock_disconnect()
 	# Each hold banks on its own: eight or twelve counted cores at x4, one at x1.
@@ -492,6 +493,18 @@ func _start_solo() -> void:
 	game._launch_sector()
 	_sync()
 	_freeze()
+func _test_contracts() -> void:
+	game.profile.selected_contracts.assign(["storm", "silent", "heavy"])
+	_start_solo()
+	var lanes := _actors(FlightLane).size()
+	var loose := flight.cores().size()
+	pilot.pulse_cooldown = 0
+	await _key(KEY_E)
+	await process_frame
+	_check(lanes == 1 and loose == 14 and game.run.quota() == 14 and flight.pulse_left == 0 and "OFFLINE" in game.hud.pulse_label.text and "/ 14" in game.hud.core_label.text, "Storm, Silent and Heavy: a meteor lane and fourteen cores in THE SHELF, no pulse, and a HUD that says so (lanes %d, cores %d, %s)" % [lanes, loose, game.hud.pulse_label.text])
+	game.profile.selected_contracts.clear()
+	_start_solo()
+	_check(_actors(FlightLane).is_empty() and flight.cores().size() == 9, "Without contracts THE SHELF has no meteor lane and nine cores")
 func _test_haul() -> void:
 	_start_solo()
 	await _collect(4)
