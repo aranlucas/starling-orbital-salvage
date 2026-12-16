@@ -26,6 +26,18 @@ const UPGRADES := {
 	"overdrive": {"name": "OVERDRIVE CORE", "tag": "CONTROL", "description": "Linked pickups fire a free ion pulse.\nEvery sixth core; fourth at level 2.", "stat": "Free pulses at chain 6 / 4", "color": Color("a7a0ff")},
 }
 const CHAIN_WINDOW := 4.5
+## Deep Orbit counted cores in one delivery for x2, x3 and x4 haul pay.
+const HAUL_TIERS := [3, 5, 7]
+## Deep Orbit contracts: licensed rules that raise a victory's Scrap.
+const CONTRACTS := {
+	"storm": {"name": "STORM CHASER", "tag": "STORM", "rule": "Meteors everywhere", "bonus": 0.3},
+	"silent": {"name": "SILENT RUNNING", "tag": "SILENT", "rule": "No pulse", "bonus": 0.4},
+	"heavy": {"name": "HEAVY HAUL", "tag": "HEAVY", "rule": "+50% quota, +15s", "bonus": 0.5},
+}
+## Cards Silent Running keeps out of the draft and the Launch Rig.
+const SILENT_CARDS := ["pulse", "overdrive"]
+const HEAVY_SCALE := 1.5
+const HEAVY_SECONDS := 15.0
 ## What a co-op host shares with its crew; frame, plating and cards stay per player.
 const SHARED := ["route", "sector_index", "sectors_cleared", "cargo", "banked", "score", "chain", "chain_left", "peak_multiplier", "total_banked", "last_bonus"]
 
@@ -35,6 +47,10 @@ var plating := false
 var rng := RandomNumberGenerator.new()
 var unlocked: Array[String] = ["magnet", "dash", "hull", "pulse"]
 var cached_offers: Array[String] = []
+## Paid redraws at this dock; each doubles the next one's price.
+var rerolls := 0
+## The host's picks; they bind only Deep Orbit.
+var contracts: Array[String] = []
 var sectors_cleared := 0
 var sector_index := 0
 var cargo := 0
@@ -56,14 +72,59 @@ func sectors() -> Array:
 	return DEEP_SECTORS if route == "deep" else SECTORS
 
 
-func configure(profile: FlightProfile, seed_value: int) -> void:
-	route = profile.selected_route
+## A crew always flies Deep Orbit, so its contracts apply from the first draw.
+func configure(profile: FlightProfile, seed_value: int, crew: bool = false) -> void:
+	route = "deep" if crew else profile.selected_route
 	frame = profile.selected_frame
 	plating = profile.owns("plating")
+	contracts = profile.active_contracts()
 	unlocked = profile.unlocked_cards()
+	if contract("silent"):
+		unlocked.assign(unlocked.filter(func(id: String) -> bool: return not id in SILENT_CARDS))
 	rng.seed = seed_value
 	if profile.owns("rig"):
 		upgrades[unlocked[rng.randi_range(0, unlocked.size() - 1)]] = 1
+
+
+func contract(id: String) -> bool:
+	return route == "deep" and id in contracts
+
+
+func active_contracts() -> Array[String]:
+	return contracts.duplicate() if route == "deep" else [] as Array[String]
+
+
+static func bonus_for(ids: Array) -> float:
+	var bonus := 0.0
+	for id in ids:
+		if CONTRACTS.has(id):
+			bonus += float(CONTRACTS[id].bonus)
+	return bonus
+
+
+func contract_bonus() -> float:
+	return bonus_for(active_contracts())
+
+
+func quota() -> int:
+	return _heavy(int(sector().quota))
+
+
+func loose_cores() -> int:
+	return _heavy(int(sector().get("loose_cores", sector().quota)))
+
+
+func _heavy(count: int) -> int:
+	return ceili(count * HEAVY_SCALE) if contract("heavy") else count
+
+
+func pulse_allowed() -> bool:
+	return not contract("silent")
+
+
+## Meteor lanes: the sector's own storm, or Storm Chaser in every sector.
+func storm() -> bool:
+	return bool(sector().storm) or contract("storm")
 
 
 func chain_window() -> float:
@@ -79,7 +140,7 @@ func bank_seconds() -> float:
 
 
 func sector_seconds() -> float:
-	return float(sector().seconds) + 8 * int(upgrades.chrono)
+	return float(sector().seconds) + 8 * int(upgrades.chrono) + (HEAVY_SECONDS if contract("heavy") else 0.0)
 
 
 func collect() -> int:
@@ -111,14 +172,41 @@ func bank_cargo() -> int:
 	return bank_hold(cargo)
 
 
-## Banks one ship's hold out of the crew's combined cargo.
-func bank_hold(count: int) -> int:
+## Banks one ship's hold out of the crew's combined cargo. `counted` cores earn
+## the haul multiplier; the rest are recovered spill and bank plain. -1: all counted.
+func bank_hold(count: int, counted: int = -1) -> int:
 	count = clampi(count, 0, cargo)
 	banked += count
 	total_banked += count
 	cargo -= count
-	score += count * 50
+	score += delivery_points(count, count if counted < 0 else counted)
 	return count
+
+
+func delivery_points(count: int, counted: int) -> int:
+	counted = clampi(counted, 0, count)
+	return counted * 50 * haul_multiplier(counted) + (count - counted) * 50
+
+
+## Survey keeps its flat delivery pay.
+func haul_multiplier(counted: int) -> int:
+	if route != "deep":
+		return 1
+	var multiplier := 1
+	for tier in HAUL_TIERS:
+		if counted >= tier:
+			multiplier += 1
+	return multiplier
+
+
+## A hit knocks half a hold loose, rounded up.
+static func spill_count(load: int) -> int:
+	return ceili(load / 2.0)
+
+
+## A spilled core back aboard: cargo again, but no pickup points or chain.
+func recover() -> void:
+	cargo += 1
 
 
 func drop_hold(count: int) -> void:
@@ -126,7 +214,7 @@ func drop_hold(count: int) -> void:
 
 
 func quota_met() -> bool:
-	return banked >= int(sector().quota)
+	return banked >= quota()
 
 
 func complete_sector(seconds: float, hull: int) -> int:
@@ -137,12 +225,48 @@ func complete_sector(seconds: float, hull: int) -> int:
 
 
 func upgrade_offers() -> Array[String]:
-	if not cached_offers.is_empty():
-		return cached_offers.duplicate()
+	if cached_offers.is_empty():
+		_deal([])
+	return cached_offers.duplicate()
+
+
+## Scrap for the next reroll at this dock: 50, then 100, 200...
+func reroll_cost() -> int:
+	return 50 << rerolls
+
+
+## Only sold while some eligible card is off the table.
+func can_reroll() -> bool:
+	var table := upgrade_offers()
+	return _eligible().any(func(id: String) -> bool: return not id in table)
+
+
+## A paid redraw: cards not just shown first, topped up from the shown ones.
+func reroll_offers() -> Array[String]:
+	if not can_reroll():
+		return upgrade_offers()
+	var shown := upgrade_offers()
+	cached_offers.clear()
+	rerolls += 1
+	_deal(shown)
+	return cached_offers.duplicate()
+
+
+func _eligible() -> Array[String]:
 	var pool: Array[String] = []
-	var installed: Array[String] = []
 	for id in unlocked:
 		if int(upgrades[id]) < 2:
+			pool.append(id)
+	return pool
+
+
+## Three cards, one already installed when possible. With nothing shown this
+## is the original draft, draw for draw, so seeded runs deal the same cards.
+func _deal(shown: Array[String]) -> void:
+	var pool: Array[String] = []
+	var installed: Array[String] = []
+	for id in _eligible():
+		if not id in shown:
 			pool.append(id)
 			if int(upgrades[id]) > 0:
 				installed.append(id)
@@ -154,12 +278,16 @@ func upgrade_offers() -> Array[String]:
 		var index := rng.randi_range(0, pool.size() - 1)
 		cached_offers.append(pool[index])
 		pool.remove_at(index)
+	var again := shown.duplicate()
+	while cached_offers.size() < 3 and not again.is_empty():
+		var index := rng.randi_range(0, again.size() - 1)
+		cached_offers.append(again[index])
+		again.remove_at(index)
 	for i in range(cached_offers.size() - 1, 0, -1):
 		var j := rng.randi_range(0, i)
 		var value := cached_offers[i]
 		cached_offers[i] = cached_offers[j]
 		cached_offers[j] = value
-	return cached_offers.duplicate()
 
 
 func advance(upgrade: String) -> bool:
@@ -167,6 +295,7 @@ func advance(upgrade: String) -> bool:
 		return false
 	upgrades[upgrade] += 1
 	cached_offers.clear()
+	rerolls = 0
 	sector_index += 1
 	cargo = 0
 	banked = 0
@@ -175,7 +304,7 @@ func advance(upgrade: String) -> bool:
 
 
 func shared_state() -> Dictionary:
-	var state := {"upgrades": upgrades.duplicate(), "offers": cached_offers.duplicate()}
+	var state := {"upgrades": upgrades.duplicate(), "offers": cached_offers.duplicate(), "contracts": contracts.duplicate()}
 	for key in SHARED:
 		state[key] = get(key)
 	return state
@@ -186,6 +315,7 @@ func load_shared(state: Dictionary) -> void:
 		set(key, state[key])
 	upgrades = state.upgrades.duplicate()
 	cached_offers.assign(state.offers)
+	contracts.assign(state.get("contracts", []))
 
 
 ## The few fields that change mid-sector, streamed many times a second.
@@ -204,10 +334,10 @@ func load_live(state: Array) -> void:
 
 
 func rank() -> String:
-	if score >= (18000 if route == "deep" else 12500):
+	if score >= (22000 if route == "deep" else 12500):
 		return "S"
-	if score >= (14000 if route == "deep" else 9500):
+	if score >= (17000 if route == "deep" else 9500):
 		return "A"
-	if score >= (10000 if route == "deep" else 7000):
+	if score >= (12000 if route == "deep" else 7000):
 		return "B"
 	return "C"

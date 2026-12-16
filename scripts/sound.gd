@@ -16,6 +16,7 @@ func _ready() -> void:
 	cues["core"] = _tone(660, 990, 0.16)
 	cues["dash"] = _tone(180, 480, 0.12)
 	cues["hit"] = _tone(160, 45, 0.25)
+	cues["spill"] = _tone(900, 240, 0.35)
 	cues["win"] = _tone(440, 1320, 0.6)
 	cues["lose"] = _tone(220, 60, 0.5)
 	cues["pulse"] = _tone(80, 520, 0.45)
