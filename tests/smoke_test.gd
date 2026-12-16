@@ -123,6 +123,21 @@ func _run() -> void:
 	await _key(KEY_ENTER)
 	game.choose_upgrade("invalid")
 	_check(game.state == "upgrade" and game.run.sector_index == 0, "Enter and invalid choices cannot skip an upgrade")
+	var drafted: Array = game.run.upgrade_offers()
+	game.profile.scrap = 170
+	await _key(KEY_R)
+	var rerolled: Array = game.run.upgrade_offers()
+	_check(game.state == "upgrade" and game.profile.scrap == 120 and rerolled.any(func(id: String) -> bool: return not id in drafted), "R rerolls the draft for 50 Scrap and deals the card left out (%s → %s)" % [drafted, rerolled])
+	var reroll_buttons: Array = game.hud.screens.upgrades_root.find_children("*", "Button", true, false).filter(func(n: Node) -> bool: return "REROLL" in n.text)
+	_check(not reroll_buttons.is_empty(), "The upgrade screen offers a reroll button")
+	if not reroll_buttons.is_empty():
+		await _click_button(reroll_buttons[0])
+	var redrawn: Array = game.run.upgrade_offers()
+	_check(game.profile.scrap == 20 and redrawn != rerolled, "The reroll button deals again for 100 Scrap, double the first")
+	await _key(KEY_R)
+	_check(game.profile.scrap == 20 and game.run.upgrade_offers() == redrawn and game.state == "upgrade", "A third reroll costs 200, so 20 Scrap is refused")
+	game.profile.scrap = 0
+	_prepare_offer("hull")
 	await _key(KEY_1 + game.run.upgrade_offers().find("hull"))
 	_freeze_hazards()
 	_check(game.state == "running" and game.run.sector_index == 1 and game.run.score == sector_score and game.run.upgrades.hull == 1, "Keyboard upgrade choice advances the expedition and preserves score")
@@ -150,6 +165,7 @@ func _run() -> void:
 	_prepare_offer("pulse")
 	await _dock()
 	_check(game.state == "upgrade", "Second sector reaches the next upgrade dock")
+	_check(game.run.reroll_cost() == 50, "Reroll prices reset to 50 at the next dock")
 	await _key(KEY_1 + game.run.upgrade_offers().find("pulse"))
 	_freeze_hazards()
 	_check(game.run.sector_index == 2 and game.run.upgrades.pulse == 1 and game.pilot.pulse_radius == 265 and game.pilot.pulse_cooldown_max == 6, "Ion resonator applies its range and recharge improvements")
@@ -171,6 +187,10 @@ func _run() -> void:
 	await _dock()
 	_check(game.state == "won" and game.run.total_banked == 30 and not game.pilot.active, "Full three-sector expedition banks thirty cores and wins")
 	_check(game.profile.victories == 1 and game.profile.runs == 1 and game.profile.best == game.run.score and game.profile.owns("charts"), "Victory updates local expedition records")
+	var rank: String = game.run.rank()
+	var rank_scrap: int = {"S": 150, "A": 100, "B": 50, "C": 0}[rank]
+	var shown: String = game.hud.screens.description.text
+	_check(game.profile.last_scrap == 510 + rank_scrap and (rank == "C" or "RANK %s +%d" % [rank, rank_scrap] in shown), "A rank %s Survey win pays 510 + %d Scrap and the results say why (got %d: %s)" % [rank, rank_scrap, game.profile.last_scrap, shown.replace("\n", " / ")])
 	var loaded := FlightProfile.new()
 	loaded.path = test_path
 	loaded.load_profile()
@@ -347,6 +367,11 @@ func _test_meta() -> void:
 	p.path = test_path + "-meta"
 	_check(p.payout(30, 3, true, "survey") == 510 and p.payout(5, 0, false, "survey") == 40, "Scrap pays the exact Survey win and early-loss formulas")
 	_check(p.payout(42, 4, true, "deep") == 808, "Deep Orbit applies its 1.25 payout multiplier with nearest-integer rounding")
+	var ranked := []
+	for rank in ["S", "A", "B", "C"]:
+		ranked.append(p.payout(30, 3, true, "survey", rank))
+	_check(ranked == [660, 610, 560, 510] and p.payout(42, 4, true, "deep", "S") == 995, "Rank S / A / B adds 150 / 100 / 50 Scrap before the route multiplier (got %s)" % [ranked])
+	_check(p.payout(42, 4, true, "deep", "C", 0.3) == 1050 and p.payout(42, 4, true, "deep", "S", 1.2) == 2189 and p.payout(42, 4, false, "deep", "C", 1.2) == 620, "Contract bonuses multiply a Deep Orbit victory's Scrap and skip losses")
 	_check(not p.purchase("chain") and not p.purchase("missing"), "Unaffordable and unknown purchases are rejected")
 	p.scrap = 1000
 	_check(p.purchase("chain") and p.scrap == 880 and not p.purchase("chain"), "Purchasing deducts the cost exactly once")
@@ -355,11 +380,69 @@ func _test_meta() -> void:
 	loaded.load_profile()
 	_check(loaded.scrap == 880 and loaded.owns("chain"), "Workshop balance and ownership survive reload")
 	_check(not p.purchase("broker2") and p.purchase("broker1") and p.purchase("broker2") and p.broker_level() == 2 and p.payout(30, 3, true, "survey") == 663, "Broker levels require their predecessor and multiply Scrap correctly")
+	_check(p.payout(30, 3, true, "survey", "A") == 793, "Broker multiplies rank Scrap too (got %d)" % p.payout(30, 3, true, "survey", "A"))
 	var legacy_winner := ConfigFile.new()
 	legacy_winner.set_value("mission", "victories", 2)
 	legacy_winner.save(p.path)
 	loaded.load_profile()
 	_check(loaded.victories == 2 and loaded.owns("charts"), "Legacy Survey victories receive their free Deep Orbit Charts")
+	var licenses := FlightProfile.new()
+	licenses.path = test_path + "-licenses"
+	licenses.scrap = 5000
+	var needs_charts := not licenses.can_buy("storm") and not licenses.purchase("heavy")
+	licenses.purchase("charts")
+	var workshop_total := 0
+	for id in FlightProfile.ITEMS:
+		workshop_total += int(FlightProfile.ITEMS[id].cost)
+	_check(needs_charts and licenses.purchase("storm") and licenses.scrap == 4450 and workshop_total == 3960, "Contract licenses need Charts first and the Workshop totals 3,960 Scrap (got %d)" % workshop_total)
+	licenses.toggle_contract("silent")
+	licenses.toggle_contract("storm")
+	var picked := licenses.selected_contracts.duplicate()
+	licenses.toggle_contract("storm")
+	licenses.toggle_contract("storm")
+	var reloaded := FlightProfile.new()
+	reloaded.path = licenses.path
+	reloaded.load_profile()
+	_check(picked == ["storm"] and reloaded.selected_contracts == ["storm"], "Only licensed contracts toggle, and the selection survives reload (%s / %s)" % [picked, reloaded.selected_contracts])
+	licenses.record_run(22000, true, "deep", 42, 4, "S", ["storm", "heavy"])
+	var contract_pay := licenses.last_scrap
+	licenses.record_run(5000, false, "deep", 10, 1, "C", ["silent"])
+	reloaded.load_profile()
+	_check(contract_pay == 1791 and licenses.last_scrap == 150 and reloaded.contract_wins == {"storm": 1, "silent": 0, "heavy": 1}, "A Deep win under Storm and Heavy pays +80%% and counts both; a loss counts none (paid %d, wins %s)" % [contract_pay, reloaded.contract_wins])
+	var messy := ConfigFile.new()
+	messy.set_value("workshop", "owned", ["charts", "heavy"])
+	messy.set_value("settings", "contracts", ["heavy", "heavy", "storm", "bogus", 42])
+	messy.set_value("mission", "contract_wins", {"heavy": 2, "storm": -1, "silent": "x", "bogus": 5})
+	messy.save(licenses.path)
+	reloaded.load_profile()
+	var tidy := reloaded.selected_contracts == ["heavy"] and reloaded.contract_wins == {"storm": 0, "silent": 0, "heavy": 2}
+	messy.set_value("settings", "contracts", 42)
+	messy.set_value("mission", "contract_wins", "broken")
+	messy.save(licenses.path)
+	reloaded.load_profile()
+	_check(tidy and reloaded.selected_contracts.is_empty() and reloaded.contract_wins == {"storm": 0, "silent": 0, "heavy": 0}, "Malformed contract saves keep only licensed, known, unique picks and whole win counts")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(licenses.path))
+	var heavy_run := Expedition.new()
+	heavy_run.route = "deep"
+	heavy_run.contracts.assign(["heavy"])
+	var heavy_quotas := []
+	for i in 4:
+		heavy_run.sector_index = i
+		heavy_quotas.append(heavy_run.quota())
+	var survey_heavy := Expedition.new()
+	survey_heavy.contracts.assign(["heavy"])
+	_check(heavy_quotas == [14, 15, 17, 18] and heavy_run.loose_cores() == 9 and heavy_run.sector_seconds() == 95.0 and survey_heavy.quota() == 8, "Heavy Haul raises Deep quotas and the Leviathan's loose cores by half, rounded up, adds 15s, and leaves Survey alone (%s)" % [heavy_quotas])
+	var silent_profile := FlightProfile.new()
+	silent_profile.owned.assign(FlightProfile.ITEMS.keys())
+	silent_profile.selected_route = "deep"
+	silent_profile.selected_contracts.assign(["silent"])
+	var silenced := true
+	for seed_value in 60:
+		var quiet := Expedition.new()
+		quiet.configure(silent_profile, seed_value)
+		var quiet_deal := quiet.upgrade_offers()
+		silenced = silenced and not quiet.pulse_allowed() and int(quiet.upgrades.pulse) + int(quiet.upgrades.overdrive) == 0 and not "pulse" in quiet_deal and not "overdrive" in quiet_deal
+	_check(silenced, "Silent Running removes the pulse and keeps Ion Resonator and Overdrive out of the draft and the Launch Rig across 60 seeds")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(p.path))
 	_check(game.profile.scrap == 0 and game.profile.owned.is_empty() and not game.profile.view_3d, "Legacy saves without meta keys load safe defaults")
 	var rig_profile := FlightProfile.new()
@@ -386,6 +469,22 @@ func _test_meta() -> void:
 		draft.cached_offers.clear()
 		locked_rule = locked_rule and not "dash" in draft.upgrade_offers()
 	_check(distinct and owned_rule and locked_rule, "Drafts are distinct, include an owned card when possible, exclude locked and maxed cards across 80 seeds")
+	var wide := Expedition.new()
+	wide.rng.seed = 7
+	wide.unlocked.assign(Expedition.UPGRADES.keys())
+	var on_table := wide.upgrade_offers()
+	var redealt := wide.reroll_offers()
+	_check(redealt.size() == 3 and redealt.all(func(id: String) -> bool: return not id in on_table) and wide.reroll_cost() == 100, "With ten cards a reroll deals three unseen cards and doubles the next price (%s → %s)" % [on_table, redealt])
+	var narrow := Expedition.new()
+	narrow.rng.seed = 7
+	var first_deal := narrow.upgrade_offers()
+	var left_out: Array = narrow.unlocked.filter(func(id: String) -> bool: return not id in first_deal)
+	var second_deal := narrow.reroll_offers()
+	_check(second_deal.size() == 3 and left_out.size() == 1 and left_out[0] in second_deal, "With four cards a reroll deals the card left out and tops up from the rest (%s → %s)" % [first_deal, second_deal])
+	var capped := Expedition.new()
+	capped.upgrades.dash = 2
+	capped.upgrade_offers()
+	_check(narrow.can_reroll() and not capped.can_reroll(), "No reroll is sold when every eligible card is already on the table")
 	var cards := Expedition.new()
 	cards.upgrades.chain = 2
 	for i in 12:
@@ -412,8 +511,19 @@ func _test_meta() -> void:
 	_check(heavy.cargo_drag == 0.5, "Albatross halves cargo slowdown")
 	heavy.free()
 	cards.route = "deep"
-	cards.score = 18000
-	_check(cards.rank() == "S", "Deep Orbit uses its own rank thresholds")
+	var ranks := []
+	for score in [22000, 21999, 17000, 16999, 12000, 11999]:
+		cards.score = score
+		ranks.append(cards.rank())
+	_check(ranks == ["S", "A", "A", "B", "B", "C"], "Deep Orbit ranks S at 22,000, A at 17,000 and B at 12,000 (got %s)" % [ranks])
+	var survey_haul := Expedition.new()
+	survey_haul.cargo = 7
+	survey_haul.bank_cargo()
+	var deep_haul := Expedition.new()
+	deep_haul.route = "deep"
+	deep_haul.cargo = 7
+	deep_haul.bank_cargo()
+	_check(survey_haul.score == 7 * 50 and deep_haul.score == 7 * 200, "Deep Orbit pays the haul multiplier while Survey keeps a flat 50 per core (survey %d, deep %d)" % [survey_haul.score, deep_haul.score])
 
 
 func _test_expansion() -> void:
@@ -431,6 +541,10 @@ func _test_expansion() -> void:
 	game._show_screen()
 	await _click_button(game.hud.screens.hub_root.get_children().filter(func(n: Node) -> bool: return n is Button and "BUY" in n.text)[0])
 	_check(game.profile.owns("wing"), "Mouse purchases a Workshop schematic")
+	game.hud.screens.workshop_index = FlightProfile.ITEMS.keys().find("broker2")
+	game._show_screen()
+	var gated: Array = game.hud.screens.hub_root.get_children().filter(func(n: Node) -> bool: return n is Button and "REQUIRES SCRAP BROKER I" in n.text)
+	_check(gated.size() == 1 and gated[0].disabled, "A Workshop item says which purchase it needs first")
 	await _capture("workshop")
 	await _key(KEY_L)
 	await _key(KEY_F)
@@ -443,6 +557,24 @@ func _test_expansion() -> void:
 	await _capture("roost-upgraded")
 	await _key(KEY_T)
 	_check(game.hud.screens.hub_section == "records" and game.profile.route_records.has("survey"), "Records section exposes the saved per-route flight log")
+	await _key(KEY_L)
+	# Contracts: 1 / 2 / 3 or the mouse in Launch; an unlicensed one opens its license.
+	game.profile.selected_route = "deep"
+	game.profile.purchase("storm")
+	game.profile.contract_wins.heavy = 2
+	game._show_screen()
+	await _key(KEY_1)
+	var storm_on: bool = game.profile.selected_contracts == ["storm"]
+	var storm_buttons: Array = game.hud.screens.hub_root.get_children().filter(func(n: Node) -> bool: return n is Button and "STORM" in n.text)
+	_check(not storm_buttons.is_empty(), "Launch shows the Storm Chaser contract for Deep Orbit")
+	if not storm_buttons.is_empty():
+		await _click_button(storm_buttons[0])
+	_check(storm_on and game.profile.selected_contracts.is_empty(), "Key 1 and the mouse toggle the licensed Storm Chaser contract")
+	await _key(KEY_2)
+	_check(game.hud.screens.hub_section == "workshop" and FlightProfile.ITEMS.keys()[game.hud.screens.workshop_index] == "silent" and game.profile.selected_contracts.is_empty(), "Key 2 on an unlicensed contract opens the Workshop at Silent Running")
+	await _key(KEY_T)
+	var record_lines: Array = game.hud.screens.hub_root.get_children().filter(func(n: Node) -> bool: return n is Label).map(func(n: Node) -> String: return n.text)
+	_check(record_lines.any(func(text: String) -> bool: return "HEAVY HAUL 2" in text), "Records list contract wins")
 	await _key(KEY_L)
 	game.profile.selected_route = "survey"
 	game.profile.selected_frame = "starling"

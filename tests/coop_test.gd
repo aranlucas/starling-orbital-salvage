@@ -24,11 +24,22 @@ func _run() -> void:
 	guest.start_mission()
 	_check(guest.state == "menu", "A crewmate cannot launch an expedition by itself")
 
+	# The host's contracts bind the whole crew.
+	host.profile.selected_contracts.assign(["heavy", "silent"])
+	host.start_mission()
+	await _until(func() -> bool: return guest.state == "running" and guest.run.quota() == 14)
+	guest.flight.pilot.pulse_cooldown = 0
+	guest.flight.pilot.try_pulse()
+	guest.session.send_pulse(Vector3.ZERO, 60)
+	await _steps(5)
+	_check(host.run.quota() == 14 and guest.run.quota() == 14 and guest.flight.pulse_left == 0 and host.flight.pulse_left == 0, "The host's Heavy Haul and Silent Running bind the guest: quota 14 and no pulse, even one sent by hand")
+	host.profile.selected_contracts.clear()
+
 	host.start_mission()
 	for id in host.run.upgrades:
 		host.run.upgrades[id] = 0
 	host._launch_sector()
-	await _until(func() -> bool: return guest.state == "running" and guest.flight.cores().size() == host.flight.cores().size())
+	await _until(func() -> bool: return guest.state == "running" and guest.session.epoch == host.session.epoch and guest.flight.cores().size() == host.flight.cores().size())
 	var mate: FlightPilot = guest.flight.pilot
 	var mate_on_host: FlightPilot = host.flight.pilots[1]
 	_check(host.run.route == "deep" and guest.run.upgrades == host.run.upgrades and _same_cores(), "The guest launches into the host's Deep Orbit sector with the same cores")
@@ -108,6 +119,40 @@ func _run() -> void:
 	host.flight.crew_pulse(1, 9999.0)
 	_check(host.flight.pulse_reach == mate_on_host.pulse_radius, "Pulse radius comes from the host build")
 
+	# A guest's hit spills its hold on the host, and both machines agree on it.
+	for i in 3:
+		# Bring each core to the guest so the pickup follows an accepted pose.
+		host.flight.cores()[0].position = mate.position
+		var aboard := i + 1
+		await _until(func() -> bool: return mate.cargo_load == aboard)
+	mate.position = Vector3(-40, 30, 60)
+	await _until(func() -> bool: return mate_on_host.position.distance_to(mate.position) < 0.5)
+	var hit_rock: FlightRock = _host_actors(FlightRock)[0]
+	hit_rock.position = mate.position
+	health = mate.health
+	mate.invulnerability = 0
+	await _until(func() -> bool: return mate.health < health)
+	mate.invulnerability = 999
+	hit_rock.position = Vector3(0, -150, -150)
+	await _until(func() -> bool: return mate.cargo_load == 1 and _spill(guest).size() == 2)
+	_check(mate_on_host.cargo_load == 1 and mate.cargo_load == 1 and host.run.cargo == 1 and guest.run.cargo == 1 and _spill(host).size() == 2 and _spill(guest).size() == 2, "A guest's hit spills two of its three cores on the host and both machines agree")
+	var spills := _spill(guest)
+	var spill: FlightCore = spills[0] if not spills.is_empty() else null
+	for i in 20:
+		if is_instance_valid(spill):
+			mate.position = spill.position
+		await physics_frame
+	_check(is_instance_valid(spill) and mate.cargo_load == 1, "The guest cannot grab its own spill during the one-second lock")
+	var crew_score: int = host.run.score
+	# Follow the puppet by name: it frees itself on contact.
+	var spill_name := String(spill.name) if spill else "missing"
+	await _until(func() -> bool:
+		var target := guest.flight.actors.get_node_or_null(spill_name) as Node3D
+		if target:
+			mate.position = target.position
+		return mate.cargo_load == 2)
+	_check(mate.cargo_load == 2 and mate.haul == 1 and mate_on_host.haul == 1 and host.run.score == crew_score, "After the lock the guest recovers its spill as plain cargo and both machines agree on its haul")
+
 	# The host clears the quota; the crew follows into the draft and the next sector.
 	for next in host.flight.cores():
 		if is_instance_valid(next):
@@ -117,6 +162,15 @@ func _run() -> void:
 	mate.position = Vector3.ZERO
 	await _until(func() -> bool: return host.state == "upgrade" and guest.state == "upgrade")
 	_check(guest.state == "upgrade" and guest.run.upgrade_offers() == host.run.upgrade_offers() and guest.run.score == host.run.score, "Clearing the quota moves the crew to the host's upgrade draft")
+	var drafted: Array = host.run.upgrade_offers()
+	host.profile.scrap = 50
+	guest.profile.scrap = 50
+	guest.reroll_upgrades()
+	host.reroll_upgrades()
+	await _until(func() -> bool: return guest.run.upgrade_offers() != drafted)
+	var dealt: Array = host.run.upgrade_offers()
+	var guest_cards: Array = guest.hud.screens.upgrades_root.find_children("*", "Label", true, false).map(func(n: Node) -> String: return n.text)
+	_check(dealt != drafted and guest.run.upgrade_offers() == dealt and Expedition.UPGRADES[dealt[0]].name in guest_cards and host.profile.scrap == 0 and guest.profile.scrap == 50, "Only the host pays to reroll, and the new cards reach the crew's screen")
 	var pick: String = host.run.upgrade_offers()[0]
 	guest.choose_upgrade(pick)
 	_check(guest.state == "upgrade" and host.state == "upgrade", "Only the host installs the crew's upgrade")
@@ -173,6 +227,10 @@ func _freeze_host() -> void:
 
 func _host_actors(script: Script) -> Array:
 	return host.flight.actors.get_children().filter(func(n: Node) -> bool: return n.get_script() == script and not n.is_queued_for_deletion())
+
+
+func _spill(game: Node2D) -> Array:
+	return game.flight.cores().filter(func(core: FlightCore) -> bool: return core.spilled)
 
 
 func _same_cores() -> bool:

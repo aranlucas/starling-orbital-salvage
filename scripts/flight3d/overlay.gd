@@ -61,8 +61,8 @@ func _recommends_dock(cores: Array[FlightCore]) -> bool:
 	var pilot := flight.pilot
 	var run: Expedition = flight.game.run
 	return pilot.active and pilot.cargo_load > 0 and (
-		dock_hint.visible or cores.is_empty() or pilot.cargo_load >= 4
-		or run.cargo + run.banked >= int(run.sector().quota)
+		dock_hint.visible or cores.is_empty() or pilot.cargo_load >= Expedition.HAUL_TIERS[-1]
+		or run.cargo + run.banked >= run.quota()
 	)
 
 func label_at(point: Vector2, text: String, color: Color, size_px: int = 11) -> void:
@@ -123,7 +123,8 @@ func _draw() -> void:
 			marker(ship.position, "CREW  %d m" % pilot.position.distance_to(ship.position), CREW)
 	cores.sort_custom(func(a: FlightCore, b: FlightCore) -> bool: return a.position.distance_squared_to(pilot.position) < b.position.distance_squared_to(pilot.position))
 	for i in mini(3, cores.size()):
-		marker(cores[i].position, ("RECOVER %d m" if i == 0 and not banking else "%d m") % pilot.position.distance_to(cores[i].position), GOLD, i == 0 and not banking)
+		var tint := FlightCore.SPILL_COLOR if cores[i].spilled else GOLD
+		marker(cores[i].position, ("RECOVER %d m" if i == 0 and not banking else "%d m") % pilot.position.distance_to(cores[i].position), tint, i == 0 and not banking)
 	if banking or not cores.is_empty():
 		var target := Vector3.ZERO if banking else cores[0].position
 		var accent := MINT if banking else GOLD
@@ -202,7 +203,7 @@ func _radar_entries() -> Array[Dictionary]:
 			contacts.append({"point": ship.position, "color": CREW, "radius": 3.0})
 	for actor in flight.actors.get_children():
 		if actor is FlightCore and not actor.taken:
-			contacts.append({"point": actor.position, "color": GOLD, "radius": 2.5})
+			contacts.append({"point": actor.position, "color": FlightCore.SPILL_COLOR if actor.spilled else GOLD, "radius": 2.5})
 		elif actor is FlightRock:
 			contacts.append({"point": actor.position, "color": Color("758693"), "radius": 2.0})
 		elif actor is FlightSentry:

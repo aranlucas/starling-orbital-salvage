@@ -73,6 +73,7 @@ func _ready() -> void:
 	hud.screens.roost_pressed.connect(return_to_roost)
 	hud.screens.primary_pressed.connect(_primary_action)
 	hud.screens.upgrade_selected.connect(choose_upgrade)
+	hud.screens.reroll_pressed.connect(reroll_upgrades)
 	hud.screens.sound_toggled.connect(_toggle_sound)
 	hud.screens.motion_toggled.connect(_toggle_motion)
 	hud.screens.abandon_pressed.connect(func() -> void: _finish(false, "You returned the ship to port."))
@@ -130,9 +131,9 @@ func _build_world() -> void:
 	pilot.pulse_fired.connect(_on_pulse)
 	world.add_child(pilot)
 	presenter.pilot = pilot
-	for i in int(sector.quota):
+	for i in run.quota():
 		var core := CoreScript.new()
-		var angle := TAU * float(i) / int(sector.quota) + rng.randf_range(-0.11, 0.11)
+		var angle := TAU * float(i) / run.quota() + rng.randf_range(-0.11, 0.11)
 		core.position = BEACON + Vector2(cos(angle) * rng.randf_range(345, 510), sin(angle) * rng.randf_range(165, 242))
 		core.pilot = pilot
 		core.collected.connect(_on_core_collected)
@@ -187,9 +188,7 @@ func start_mission() -> void:
 		return
 	session.prune()
 	run = Expedition.new()
-	run.configure(profile, rng.randi())
-	if session.active():
-		run.route = "deep"
+	run.configure(profile, rng.randi(), session.active())
 	carried_hull = ShipBuild.maximum_hull(run.upgrades, run.frame, run.plating)
 	first_pickup = true
 	_launch_sector()
@@ -207,7 +206,7 @@ func _launch_sector(jump: String = "") -> void:
 
 
 func _announce_sector() -> void:
-	hud.notice("SECTOR %d / %d  ·  %s  ·  Recover and bank %d cores" % [run.sector_index + 1, run.sectors().size(), run.sector().name, run.sector().quota], run.sector().color, 4.0)
+	hud.notice("SECTOR %d / %d  ·  %s  ·  Recover and bank %d cores" % [run.sector_index + 1, run.sectors().size(), run.sector().name, run.quota()], run.sector().color, 4.0)
 
 
 func _process(delta: float) -> void:
@@ -284,6 +283,25 @@ func choose_upgrade(id: String) -> void:
 	_launch_sector(id)
 
 
+## The host buys the crew a fresh draft with its own Scrap.
+func reroll_upgrades() -> void:
+	if session.is_client() or state != "upgrade":
+		return
+	if not run.can_reroll() or not profile.spend(run.reroll_cost()):
+		sound.play("warning")
+		return
+	run.reroll_offers()
+	sound.play("purchase")
+	_show_screen()
+	session.send_offers()
+
+
+func crew_offers(offers: Array) -> void:
+	run.cached_offers.assign(offers)
+	if state == "upgrade":
+		_show_screen()
+
+
 func _repair_for_jump(id: String) -> void:
 	carried_hull = mini(carried_hull + 1 + (1 if id == "hull" else 0), ShipBuild.maximum_hull(run.upgrades, run.frame, run.plating))
 
@@ -343,7 +361,7 @@ func _on_core_collected(core: SalvageCore) -> void:
 	if first_pickup:
 		first_pickup = false
 		hud.notice("CARGO ABOARD  /  Chain more pickups, then return to the safe dock", Color("f3c77b"), 4)
-	if (run.cargo + run.banked) % 4 == 0 and run.cargo + run.banked < int(run.sector().quota):
+	if (run.cargo + run.banked) % 4 == 0 and run.cargo + run.banked < run.quota():
 		_reinforcement.call_deferred()
 
 
@@ -384,7 +402,7 @@ func _on_shattered(point: Vector2, points: int) -> void:
 
 
 func _navigation_target() -> Vector2:
-	if run.cargo >= 4 or run.cargo + run.banked >= int(run.sector().quota):
+	if run.cargo >= 4 or run.cargo + run.banked >= run.quota():
 		return BEACON
 	var closest := Vector2.ZERO
 	var distance := INF
@@ -402,7 +420,7 @@ func _finish(won: bool, reason: String = "") -> void:
 		return
 	state = "won" if won else "lost"
 	_set_active(false)
-	profile.record_run(run.score, won, run.route, run.total_banked, run.sectors_cleared, run.rank())
+	profile.record_run(run.score, won, run.route, run.total_banked, run.sectors_cleared, run.rank(), run.active_contracts())
 	if won:
 		effects.burst(BEACON, Color("78f5dd"), 80)
 	sound.play("win" if won else "lose")
@@ -475,6 +493,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_R:
 			if state in ["won", "lost"]:
 				start_mission()
+			elif state == "upgrade":
+				reroll_upgrades()
 		KEY_ESCAPE, KEY_P:
 			_toggle_pause()
 		KEY_M:
@@ -498,7 +518,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			if state == "menu":
 				hud.screens.hub_key(key, profile)
 		KEY_1, KEY_2, KEY_3:
-			if state == "upgrade":
+			if state == "menu":
+				hud.screens.hub_key(key, profile)
+			elif state == "upgrade":
 				var index: int = key - KEY_1
 				var offers := run.upgrade_offers()
 				if index < offers.size():

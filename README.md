@@ -31,9 +31,10 @@ godot --path . -- --crew=2
 
 Deep Orbit flies with a crew of 2–4 over the network. In The Roost, press **C**:
 one player picks **Host a crew** and reads out the address shown; the others
-type it and **Join**. The host launches and picks each upgrade; everyone flies
-their own frame and hull, shares the quota, clock, score and pickup chain, and
-banks only their own hold. The expedition fails only when every ship is lost.
+type it and **Join**. The host launches, sets the contracts, and picks or rerolls
+each upgrade. Everyone flies their own frame and hull and shares the quota, clock,
+score and pickup chain. Each pilot banks only their own hold, at their own haul
+tier. The expedition fails only when every ship is lost.
 Co-op uses UDP port 24680: a home network works as is, while internet play
 needs that port forwarded to the host. Co-op never pauses.
 
@@ -47,9 +48,9 @@ needs that port forwarded to the host. Co-op never pauses.
 | Space | Dash; shatter rocks/sentries and crack Leviathan vents |
 | E | Ion pulse: scatter rocks, stun sentries, attract cores, deflect meteors, invert the well |
 | Esc / P | Pause / resume |
-| 1 / 2 / 3 | Install an offered upgrade at the sector dock |
+| 1 / 2 / 3 | Install an offered upgrade at the sector dock; toggle Deep Orbit contracts in Launch |
 | Enter | Launch / resume / play again |
-| R | Restart from a result screen |
+| R | Restart from a result screen; reroll the draft for Scrap at a sector dock |
 | H | Return to The Roost from a result screen |
 | L / B / T | Hub Launch / Workshop / Records section |
 | Q | Switch unlocked route in the hub |
@@ -87,9 +88,20 @@ heading home with a larger haul. Deep Orbit uses a 10m spherical banking zone.
 Rocks and sentries keep clear of the dock. Every sector transition repairs 1 hull.
 
 Link pickups within **4.5 seconds** to grow the multiplier up to **x4**. Getting
-hit or letting the chain expire resets it. Banked cores and carried cargo survive
-hits. Dash immunity lasts 0.18s in Survey and 0.25s in Deep Orbit; pulse grants a 0.35s shield and stuns sentries
+hit or letting the chain expire resets it. Banked cores always survive hits. In
+Survey, carried cargo survives hits too. Dash immunity lasts 0.18s in Survey and 0.25s in Deep Orbit; pulse grants a 0.35s shield and stuns sentries
 for four seconds.
+
+### Deep Orbit hauls
+
+Each ship's delivery pays by how many cores it collected fresh: **x2 from 3,
+x3 from 5 and x4 from 7** in one trip. Seven fresh cores pay 1,400 instead of
+350. A hit that leaves the hull standing knocks **half the hold loose, rounded
+up**. Plain cores go first. Spilled cores glow orange, scatter 15–25m and can't be
+tractored or collected for **1 second**. Recovered spill banks as plain cargo:
+50 each, no pickup points, no chain, no haul tier. So one long trip pays best if
+you fly clean, and an early bank protects what you have. A lost crew ship's
+cores, and spill swallowed by the well, come back as orange spill.
 
 Spires block the ship without damaging it and bounce rocks. They cannot be
 broken by a dash. The well pulls the pilot and loose cores; touching its horizon
@@ -107,13 +119,16 @@ and no more beams. Six cores begin in the field; banking the quota wins.
 Every completed or failed run pays:
 
 ```text
-Scrap = round((total banked × 8 + sectors cleared × 40 + (150 if won else 0))
-              × route multiplier × broker multiplier)
+Scrap = round((total banked × 8 + sectors cleared × 40 + (150 if won else 0)
+               + rank bonus) × route multiplier × broker multiplier
+              × (1 + contract bonuses, on a victory only))
+Rank S +150, A +100, B +50, C +0 (wins and losses alike)
 Survey ×1.0; Deep Orbit ×1.25; Broker ×(1 + 0.15 per level)
+Storm Chaser +0.3, Silent Running +0.4, Heavy Haul +0.5 (they add up)
 ```
 
-A Survey victory pays 510 Scrap before Broker; an early loss with five banked
-cores pays 40. Results show the payout, balance and progress toward the cheapest
+A rank C Survey victory pays 510 Scrap before Broker, and a rank S one pays 660. An early loss with five banked
+cores pays 40. Results show the payout, the rank's share, any contract bonus, balance and progress toward the cheapest
 locked item. Purchases appear as station modules in the live 3D Roost scene;
 each unlocked schematic lights one fabricator indicator.
 
@@ -127,6 +142,25 @@ each unlocked schematic lights one fabricator indicator.
 | Hull Plating | 250 | +1 starting and maximum hull on every frame |
 | Scrap Broker I / II | 180 / 300 | +15% / +30% payout; II requires I |
 | Launch Rig | 350 | One seeded random unlocked card at level 1 on launch |
+| Storm Chaser / Silent Running / Heavy Haul licenses | 300 / 350 / 400 | Deep Orbit contracts; each requires Charts |
+
+The whole Workshop costs 3,960 Scrap.
+
+### Contracts
+
+Contracts are optional Deep Orbit rules. Buy a license in the Workshop, then
+toggle the contract in Launch with **1 / 2 / 3** or the mouse. Clicking a locked
+contract opens its license in the Workshop. Contracts stack, the selection is
+saved, and their bonus pays only on a victory.
+
+| Contract | Rule | Scrap on a win |
+| --- | --- | --- |
+| Storm Chaser | A meteor lane in every sector | +30% |
+| Silent Running | No ion pulse; Ion Resonator and Overdrive leave the draft and the Launch Rig | +40% |
+| Heavy Haul | Quotas and loose cores ×1.5, rounded up (14 / 15 / 17 / 18 cores, 9 loose at the Leviathan); +15s on every clock | +50% |
+
+In co-op the host's contracts bind the whole crew. Records count your Deep Orbit
+wins under each contract.
 
 | Frame | Hull | Speed | Dash recharge | Magnet | Trait |
 | --- | --- | --- | --- | --- | --- |
@@ -137,6 +171,11 @@ each unlocked schematic lights one fabricator indicator.
 Each sector dock offers **three distinct cards** from the unlocked pool, with a
 maximum of **level 2**. Offers use an expedition RNG seeded at launch and include
 an owned card below the cap whenever possible. These upgrades last for one run.
+**R** or the dock's reroll button buys a fresh draw for **50 Scrap, then 100, 200…**
+The price doubles each time at the same dock and resets at the next one. A reroll
+deals cards you weren't just shown first, and tops up from the shown ones only when
+fewer than three remain. It isn't sold when no other card can be drawn. In co-op
+only the host rerolls, paying from its own Scrap, and the crew sees the new cards.
 
 | Card | Tag / color | Benefit per level |
 | --- | --- | --- |
@@ -153,13 +192,14 @@ an owned card below the cap whenever possible. These upgrades last for one run.
 
 ## Scoring and saves
 
-Core pickups pay 100 × multiplier, deliveries 50/core, rocks 75, sentries 150,
+Core pickups pay 100 × multiplier, deliveries 50/core (× haul tier in Deep Orbit), rocks 75, sentries 150,
 and deflected meteors 100. Sector landings pay 10 per whole second remaining +
 150 per remaining hull point. Survey ranks: S 12,500 / A 9,500 / B 7,000.
-Deep Orbit ranks: S 18,000 / A 14,000 / B 10,000. Lower scores rank C.
+Deep Orbit ranks: S 22,000 / A 17,000 / B 12,000. Lower scores rank C.
 
 `user://starling.cfg` stores Scrap, Workshop ownership, route/frame selection,
-per-route best score/rank/runs/victories, and sound/motion/Survey-view settings.
+per-route best score/rank/runs/victories, contract wins, the contract selection,
+and sound/motion/Survey-view settings.
 The invert-Y preference is saved alongside these settings. Legacy saves without
 expansion keys load with safe defaults and retain records (normal Y by default).
 `--unlock-all` uses `user://starling-preview-<process id>.cfg` and never writes
@@ -184,11 +224,11 @@ orbital ring, wreck fragments and camera-local parallax dust establish depth;
 speed streaks lengthen during a dash. No floor constrains the flight volume.
 
 The scanner at bottom center flattens horizontal distance into an ellipse and
-uses vertical stalks for relative altitude. Gold is salvage, mint is the dock,
+uses vertical stalks for relative altitude. Gold is salvage, orange is spill, mint is the dock,
 grey is rock, red is a sentry/Leviathan and violet is the well. The three nearest
 cores and dock have directional indicators; the dock always includes metres.
 With cargo aboard, your brackets switch from gold salvage to the mint dock
-when you have four cores, the crew has enough for quota, or you’re within 40m
+when you have seven cores (the top haul), the crew has enough for quota, or you’re within 40m
 of home. **RELEASE THRUST** signals when you can coast into the 10m field.
 Stay inside until the transfer bar fills. The countdown accounts for Ballast
 Dampers and shows only your ship’s delivery in co-op.
@@ -279,7 +319,7 @@ The Survey suite covers the complete original route and meta payouts, purchases,
 save migration, preview CLI isolation, deterministic drafts, frames, every card,
 F3 projection/camera behavior and Roost modules. The separate 3D suite covers real
 key/mouse events and body/area overlaps, steering/thrust/strafe/clamps/auto-level,
-boundary push, pickup chains/banking, dash shatter, pulse/sentry interactions,
+boundary push, pickup chains/banking, haul tiers and spills, dash shatter, pulse/sentry interactions,
 spire slides and rock bounces, well pull/horizon/respawn/inversion, meteor lanes,
 all Leviathan vents and beam timing/damage, SILENCED, full victory and Scrap,
 scanner contacts/indicators, capture transitions and reduced motion. Temporary
