@@ -25,6 +25,7 @@ var pulse_reach := 0.0
 var boss: FlightLeviathan
 var smooth := {} # Node3D → streamed position it glides toward
 var down := {} # Host: crew ships reported lost; stale packets cannot revive them.
+var crew_motion := {} # Last accepted physics frame and unused movement allowance.
 var next_id := 0
 func _ready() -> void:
 	FlightVisuals.environment(self)
@@ -40,6 +41,7 @@ func build() -> void:
 			child.queue_free()
 	boss = null
 	smooth.clear()
+	crew_motion.clear()
 	down.clear()
 	next_id = 0
 	pilots.clear()
@@ -56,6 +58,7 @@ func build() -> void:
 		ship.reduced_motion = game.profile.reduced_motion
 		ship.invert_y = game.profile.invert_y
 		ship.position = SEATS[seat]
+		crew_motion[ship] = {"frame": Engine.get_physics_frames(), "credit": 12.0}
 		if entry.get("gone", false):
 			ship.health = 0
 			ship.visible = false
@@ -409,17 +412,58 @@ func crew_lost(seat: int) -> void:
 	ship.health = 0
 	ship.visible = false
 	_lose(ship)
+func report_crew_hit(seat: int) -> void:
+	if seat <= 0 or seat >= pilots.size() or not pilots[seat].active:
+		return
+	var ship := pilots[seat]
+	ship.health = maxi(0, ship.health - 1)
+	crew_hit(ship)
+	if ship.health == 0:
+		crew_lost(seat)
+
+func crew_pulse(seat: int, reach: float) -> void:
+	if seat <= 0 or seat >= pilots.size() or not is_finite(reach) or reach <= 0:
+		return
+	var ship := pilots[seat]
+	if ship.active:
+		apply_pulse(ship.position, minf(reach, ship.pulse_radius))
+
 func apply_crew_ship(seat: int, state: Array) -> void:
-	if seat < pilots.size():
-		_apply_ship(pilots[seat], state)
+	if seat <= 0 or seat >= pilots.size() or not pilots[seat].active or state.size() != 6:
+		return
+	if not state[0] is Vector3 or not state[4] is int or not state[5] is bool:
+		return
+	for i in [1, 2, 3]:
+		if not state[i] is float or not is_finite(state[i]):
+			return
+	var point: Vector3 = state[0]
+	if not point.is_finite() or point.length() > 210.01:
+		return
+	var ship := pilots[seat]
+	var frame := Engine.get_physics_frames()
+	var last: Dictionary = crew_motion[ship]
+	var elapsed := float(frame - int(last.frame)) / Engine.physics_ticks_per_second
+	var budget := float(last.credit) + elapsed * FlightPilot.DASH_SPEED * 1.25
+	var previous: Vector3 = smooth.get(ship, ship.position)
+	var distance := previous.distance_to(point)
+	if distance > budget:
+		return
+	crew_motion[ship] = {"frame": frame, "credit": minf(12.0, budget - distance)}
+	# Only reliable hit/loss events change the host's hull and active flag.
+	_apply_pose(ship, state)
+
 func resolve_claim(seat: int, kind: String, actor_name: String, extra: int) -> void:
+	if seat <= 0 or seat >= pilots.size() or not actor_name.begins_with("net_") or not actor_name.substr(4).is_valid_int():
+		return
 	var ship := pilots[seat]
 	var actor := actors.get_node_or_null(NodePath(actor_name))
 	if actor == null or actor.is_queued_for_deletion() or not ship.active:
 		return
 	match kind:
 		"core":
-			if actor is FlightCore:
+			# Include a short allowance for the 30 Hz ship stream and moving cores.
+			var point: Vector3 = smooth.get(ship, ship.position)
+			if actor is FlightCore and actor.position.distance_to(point) <= 12.0:
 				actor.collect(ship)
 		"shatter":
 			if (actor is FlightRock or actor is FlightSentry) and not actor.gone:
@@ -479,12 +523,14 @@ func apply_actors(entries: Array) -> void:
 				continue
 			actor = _puppet(actor_name, state)
 		FlightNet.apply(actor, state, smooth)
-func _apply_ship(ship: FlightPilot, state: Array) -> void:
+func _apply_pose(ship: FlightPilot, state: Array) -> void:
 	smooth[ship] = state[0]
 	ship.pitch = state[1]
 	ship.yaw = state[2]
 	ship.rotation = Vector3(state[1], state[2], 0)
-	ship.dash_remaining = state[3]
+	ship.dash_remaining = clampf(state[3], 0, ship.dash_duration)
+func _apply_ship(ship: FlightPilot, state: Array) -> void:
+	_apply_pose(ship, state)
 	ship.health = state[4]
 	ship.active = state[5] and not down.has(ship)
 	ship.visible = ship.active
