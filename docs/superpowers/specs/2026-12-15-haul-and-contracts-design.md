@@ -113,9 +113,11 @@ leaderboards, new art or audio files, controller support.
   3,960 Scrap.
 - **Dock reroll** on both routes. At a sector dock, R or the button redraws the
   three offers for Scrap: 50 the first time at that dock, doubling for each
-  further reroll there. The new draw avoids the cards just shown when at least
-  three others remain. Only the host rerolls in co-op, and the crew sees the new
-  offers. A draft without a reroll draws exactly as before.
+  further reroll there. The new draw deals cards not just shown first and tops up
+  from the shown ones. With only the four starting cards, a reroll still brings
+  in the one that was left out. A reroll isn't sold when no other card can be
+  drawn. Only the host rerolls in co-op, and the crew sees the new offers. A
+  draft without a reroll draws exactly as before.
 
 ## Constraints that shaped the build
 
