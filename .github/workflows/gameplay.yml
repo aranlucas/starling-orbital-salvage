@@ -31,6 +31,8 @@ jobs:
             --version "$GODOT_VERSION" \
             --destination "$RUNNER_TEMP/godot" \
             --cache "$RUNNER_TEMP/godot-downloads"
+      - name: Test gameplay validation
+        run: python3 -m unittest discover -s tests
       - name: Check gameplay
         run: |
           set -o pipefail
@@ -43,7 +45,6 @@ jobs:
         with:
           name: reliability-evidence
           path: |
-            ${{ runner.temp }}/profile-*.log
             ${{ runner.temp }}/gameplay.log
             builds/release/*.log
           if-no-files-found: warn
