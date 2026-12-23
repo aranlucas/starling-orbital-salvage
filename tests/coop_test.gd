@@ -78,10 +78,13 @@ func _run() -> void:
 	await _until(func() -> bool: return guest.flight.actors.get_node_or_null(core_name) == null and guest.run.cargo == 1)
 	_check(mate.cargo_load == 1 and guest.run.cargo == 1 and guest.flight.actors.get_node_or_null(core_name) == null, "The guest sees its own hold and the core stays gone")
 
+	# Both ships hold on the approach, inside guidance range but outside the dock,
+	# so the host cannot bank the guest's hold before the guest draws its hint.
 	host.flight.pilot.position = Vector3(0, 0, 25)
-	mate.position = Vector3.ZERO
-	await _until(func() -> bool: return guest.dock_progress > 0)
+	mate.position = Vector3(0, 0, -25)
+	await _steps(2)
 	_check(guest.flight.scanner.dock_hint.visible and not host.flight.scanner.dock_hint.visible, "Only the loaded guest gets docking guidance when both ships are near the dock")
+	mate.position = Vector3.ZERO
 	await _until(func() -> bool: return host.run.banked == 1 and guest.run.banked == 1)
 	_check(host.run.banked == 1 and mate_on_host.cargo_load == 0 and guest.run.banked == 1 and mate.cargo_load == 0, "The guest docks and the host banks its hold for the whole crew")
 
@@ -134,7 +137,15 @@ func _run() -> void:
 	await _until(func() -> bool: return mate.health < health)
 	mate.invulnerability = 999
 	hit_rock.position = Vector3(0, -150, -150)
+	await _until(func() -> bool: return _spill(host).size() == 2)
+	# Loopback delivery runs on wall-clock time, not frames. Hold the host's lock
+	# timers until the guest has the spill so the hold below starts with the full lock.
+	var host_spills := _spill(host)
+	for host_spill: FlightCore in host_spills:
+		host_spill.set_physics_process(false)
 	await _until(func() -> bool: return mate.cargo_load == 1 and _spill(guest).size() == 2)
+	for host_spill: FlightCore in host_spills:
+		host_spill.set_physics_process(true)
 	_check(mate_on_host.cargo_load == 1 and mate.cargo_load == 1 and host.run.cargo == 1 and guest.run.cargo == 1 and _spill(host).size() == 2 and _spill(guest).size() == 2, "A guest's hit spills two of its three cores on the host and both machines agree")
 	var spills := _spill(guest)
 	var spill: FlightCore = spills[0] if not spills.is_empty() else null
