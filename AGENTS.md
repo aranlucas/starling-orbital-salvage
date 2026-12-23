@@ -11,3 +11,5 @@ With Python 3.10+ and Godot 4.8 on PATH (or GODOT_BIN, see README), run
 (~15s on macOS). This covers headless gameplay, excluding native rendering and performance.
 For macOS export, signing and startup with the matching template, run
 `python3 tools/build_macos_release.py v0.2.0-audit --output "$(mktemp -d)"` (~12s).
+
+Use Conventional Commit PR titles (e.g. `feat: add a route` or `fix: preserve saves`) because release-please reads squash titles.

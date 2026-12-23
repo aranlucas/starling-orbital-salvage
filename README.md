@@ -355,12 +355,14 @@ godot --path . --maximized --script tools/native_playtest.gd
 
 ## Automated releases
 
-The [Release macOS workflow](https://github.com/aranlucas/starling-orbital-salvage/actions/workflows/release.yml)
-builds and publishes a universal macOS app when a version tag is pushed, or through
-Actions → Release macOS → Run workflow. Version tags with a suffix such as
-`v0.2.0-beta.1` produce prereleases. The workflow pins Godot 4.8, checks download
-hashes, runs smoke tests, exports, verifies the universal binary/signature, and
-launches the app from the release ZIP before attaching it and `SHA256SUMS.txt`.
+On main, [Release macOS](https://github.com/aranlucas/starling-orbital-salvage/actions/workflows/release.yml)
+uses release-please to collect Conventional Commits into a version and changelog PR.
+A maintainer must approve workflow runs on the bot’s PR before required checks can pass.
+Merging that PR creates the tag and GitHub release. The same workflow tests the
+tag, verifies the signed universal app and startup from the ZIP, then attaches
+the ZIP and `SHA256SUMS.txt`. If the build fails, use **Run workflow** from
+the matching tag with that version to replace the assets. Manual releases from
+a source branch also support prerelease tags like `v0.2.0-beta.1`.
 
 To build locally with matching editor and export templates:
 

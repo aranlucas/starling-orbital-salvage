@@ -2,15 +2,13 @@ name: Release macOS
 
 on:
   push:
-    tags:
-      - 'v*'
+    branches: [main]
   workflow_dispatch:
     inputs:
       tag:
         description: 'Version to publish, for example v0.1.0 (run from its source branch or tag)'
         required: true
         type: string
-        default: v0.1.0
 
 permissions:
   contents: read
@@ -23,7 +21,29 @@ env:
   GODOT_VERSION: '4.8'
 
 jobs:
+  release-please:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        id: release
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
   build:
+    needs: release-please
+    if: >-
+      !cancelled() && (github.event_name == 'workflow_dispatch' ||
+      needs.release-please.outputs.release_created == 'true')
     name: Test and build universal macOS app
     runs-on: macos-15
     timeout-minutes: 30
@@ -32,13 +52,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ needs.release-please.outputs.tag_name || github.ref }}
           fetch-depth: 0
           persist-credentials: false
 
       - name: Validate release version and source
         id: version
         env:
-          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          RELEASE_TAG: ${{ inputs.tag || needs.release-please.outputs.tag_name }}
         run: |
           if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
             echo 'Expected a version tag such as v0.1.0 or v0.1.0-beta.1.' >&2
@@ -91,7 +112,10 @@ jobs:
 
   publish:
     name: Publish GitHub release
-    needs: build
+    needs: [release-please, build]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      (github.event_name == 'workflow_dispatch' || needs.release-please.outputs.release_created == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -107,11 +131,17 @@ jobs:
       - name: Check download integrity
         working-directory: builds/release
         run: sha256sum --check SHA256SUMS.txt
-      - name: Create release and upload compiled game
+      - name: Attach verified game to the release
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ needs.build.outputs.tag }}
         run: |
+          if [[ "$GITHUB_EVENT_NAME" == push ]] || gh release view "$RELEASE_TAG"; then
+            gh release upload "$RELEASE_TAG" --clobber \
+              builds/release/Starling-*-macOS-universal.zip builds/release/SHA256SUMS.txt
+            exit 0
+          fi
+          # Manual recovery can also create a missing release.
           args=()
           if [[ "$RELEASE_TAG" == *-* ]]; then
             args+=(--prerelease)
