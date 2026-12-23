@@ -1,0 +1,11 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "7440d9b37a6f2b3b01d51153e89b02799a9a9a3a",
+  "packages": {
+    ".": {
+      "release-type": "simple",
+      "include-component-in-tag": false,
+      "extra-files": ["project.godot", "export_presets.cfg"]
+    }
+  }
+}

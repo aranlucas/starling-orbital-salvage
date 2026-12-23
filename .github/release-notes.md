@@ -1,5 +1,6 @@
-Starling is a standalone arcade salvage game: fly through three sectors, bank
-cargo, chain pickups, and choose ship upgrades between sectors.
+Fly Survey’s three sectors or unlock Deep Orbit’s four-sector descent.
+Take on contracts, dodge refinery spires and face the Leviathan solo or
+with a crew of 2–4 in Deep Orbit. Bank cores to rebuild The Roost.
 
 ### Download and play
 

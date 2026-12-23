@@ -6,7 +6,7 @@ Scrap. Survey is a familiar three-sector, 2–4 minute expedition. Deep Orbit ad
 four sectors, solid refinery spires, a gravity well, and the Leviathan ore hauler.
 
 [Phase 1 design and roadmap](docs/superpowers/specs/2026-10-31-starling-deep-orbit-design.md)
-cover the expansion and the planned contracts, daily expeditions, station crew,
+cover the expansion and plans for station crew,
 controller support, and endless descent.
 
 Download the standalone macOS app from [GitHub Releases](https://github.com/aranlucas/starling-orbital-salvage/releases).
@@ -54,6 +54,7 @@ needs that port forwarded to the host. Co-op never pauses.
 | H | Return to The Roost from a result screen |
 | L / B / T | Hub Launch / Workshop / Records section |
 | Q | Switch unlocked route in the hub |
+| Y | Toggle Daily in Launch |
 | F / left / right | Cycle unlocked ship frame in the hub |
 | Up / down, then Space | Select and buy a Workshop item |
 | M | Toggle sound; saved |
@@ -65,6 +66,14 @@ Switching away automatically pauses a running expedition. Reduced motion removes
 camera lag, FOV kicks/shake and shield flicker, reduces particles, and uses fading waves.
 Deep Orbit captures the mouse during active flight and releases it on pause, focus
 loss, upgrade docks, results and the Roost. Arrow steering supports keyboard-only play.
+
+## Daily expeditions
+
+In Launch, press **Y** or click **Daily**, then launch as usual. The host chooses
+in co-op. Each launch uses the current UTC date. With the same route, crew,
+unlocks and contracts you get the same opening layout and first upgrade draft.
+Timing and choices can change later spawns and offers. Retries are unlimited
+and pay normal Scrap. Toggle Daily off to return to random launches.
 
 ## Routes and hazards
 
@@ -286,7 +295,18 @@ The optional `tools/build_models.py`, `tools/build_deep_orbit_models.py` and
 
 ## Verification
 
-To reproduce PR validation on macOS, run the following commands.
+On Linux x86_64 with Python 3.10+ and curl, install the checksum-verified
+headless editor and run the same checks as the Linux PR job:
+
+```sh
+ci_dir=$(mktemp -d)
+python3 tools/install_godot.py --version 4.8 --destination "$ci_dir/editor" --cache "$ci_dir/downloads"
+export GODOT_BIN="$ci_dir/editor/godot"
+python3 -m unittest discover -s tests
+python3 tools/check_gameplay.py
+```
+
+On macOS, run the following to include the separate export and startup job.
 The installer selects the native macOS editor (arm64 or x86_64), verifies both
 archives against the official SHA-512 checksums, and installs only the universal
 macOS template in `~/Library/Application Support/Godot/export_templates/4.8.stable/`.
@@ -344,12 +364,14 @@ godot --path . --maximized --script tools/native_playtest.gd
 
 ## Automated releases
 
-The [Release macOS workflow](https://github.com/aranlucas/starling-orbital-salvage/actions/workflows/release.yml)
-builds and publishes a universal macOS app when a version tag is pushed, or through
-Actions → Release macOS → Run workflow. Version tags with a suffix such as
-`v0.2.0-beta.1` produce prereleases. The workflow pins Godot 4.8, checks download
-hashes, runs smoke tests, exports, verifies the universal binary/signature, and
-launches the app from the release ZIP before attaching it and `SHA256SUMS.txt`.
+On main, [Release macOS](https://github.com/aranlucas/starling-orbital-salvage/actions/workflows/release.yml)
+uses release-please to collect Conventional Commits into a version and changelog PR.
+A maintainer must approve workflow runs on the bot’s PR before required checks can pass.
+Merging that PR creates the tag and GitHub release. The same workflow tests the
+tag, verifies the signed universal app and startup from the ZIP, then attaches
+the ZIP and `SHA256SUMS.txt`. If the build fails, use **Run workflow** from
+the matching tag with that version to replace the assets. Manual releases from
+a source branch also support prerelease tags like `v0.2.0-beta.1`.
 
 To build locally with matching editor and export templates:
 

@@ -17,6 +17,7 @@ signal leave_pressed
 const UI := preload("res://scripts/ui_style.gd")
 var hub_root: Control
 var hub_section := "launch"
+var daily := false
 var workshop_index := 0
 var workshop_buttons: Array[Button] = []
 var shade: ColorRect
@@ -212,13 +213,20 @@ func _build_hub(profile: FlightProfile) -> void:
 			hub_section = section
 			hub_changed.emit())
 	button.text = "ENTER   LAUNCH CREW EXPEDITION     →" if session and session.is_host() else "ENTER   LAUNCH EXPEDITION     →"
+	if daily and not (session and session.is_client()):
+		button.text = "ENTER   LAUNCH DAILY   ·   UTC     →"
 	footer.text = "L / B / T / C  SECTION   ·   Q  ROUTE   ·   F  FRAME   ·   ↑ ↓ / ← →  SELECT"
 	match hub_section:
 		"launch":
 			if profile.selected_route == "deep":
 				footer.text = "SPACE DASH · E PULSE · I INVERT Y · P PAUSE · ENTER LAUNCH"
 			UI.label(hub_root, "FLIGHT PLAN  /  Q TO SWITCH", Vector2(44, 190), 11, UI.CYAN)
-			var route_button := UI.button(hub_root, "DEEP ORBIT  ·  CREW OF %d" % session.roster.size() if session and session.active() else ("SURVEY ROUTE" if profile.selected_route == "survey" else "DEEP ORBIT"), Rect2(44, 216, 540, 44))
+			var route_button := UI.button(hub_root, "DEEP ORBIT  ·  CREW OF %d" % session.roster.size() if session and session.active() else ("SURVEY ROUTE" if profile.selected_route == "survey" else "DEEP ORBIT"), Rect2(44, 216, 350, 44))
+			var daily_button := UI.button(hub_root, "Y   DAILY   " + ("ON" if daily else "OFF"), Rect2(404, 216, 180, 44), UI.GOLD if daily else UI.MUTED)
+			daily_button.disabled = session and session.is_client()
+			if daily_button.disabled:
+				daily_button.text = "HOST CHOOSES"
+			daily_button.pressed.connect(func() -> void: hub_key(KEY_Y, profile))
 			route_button.pressed.connect(func() -> void: cycle_route(profile))
 			UI.label(hub_root, "3 sectors · the familiar salvage lane" if profile.selected_route == "survey" else "4 sectors · spires, a gravity well, the Leviathan", Vector2(44, 272), 14, UI.MUTED)
 			var deep := _deep_launch(profile)
@@ -339,6 +347,9 @@ func hub_key(key: int, profile: FlightProfile) -> void:
 		KEY_B: hub_section = "workshop"
 		KEY_T: hub_section = "records"
 		KEY_C: hub_section = "crew"
+		KEY_Y:
+			if hub_section == "launch" and not (session and session.is_client()):
+				daily = not daily
 		KEY_Q: cycle_route(profile)
 		KEY_F: cycle_frame(profile)
 		KEY_UP, KEY_DOWN:
