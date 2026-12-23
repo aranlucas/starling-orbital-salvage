@@ -76,7 +76,7 @@ def build(tag: str, output: Path) -> Path:
         installed_app = unpacked / "Starling.app"
         run(["codesign", "--verify", "--deep", "--strict", str(installed_app)])
         installed_binary = installed_app / "Contents/MacOS" / info["CFBundleExecutable"]
-        run([str(installed_binary), "--headless", "--quit-after", "10"], cwd=unpacked, log=output / "standalone-smoke.log")
+        run([str(installed_binary), "--headless", "--quit-after", "10", "--", "--unlock-all"], cwd=unpacked, log=output / "standalone-smoke.log")
         shutil.move(str(archive), artifact)
     checksum = hashlib.sha256(artifact.read_bytes()).hexdigest()
     (output / "SHA256SUMS.txt").write_text(f"{checksum}  {artifact.name}\n")

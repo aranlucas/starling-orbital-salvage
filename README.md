@@ -286,7 +286,18 @@ The optional `tools/build_models.py`, `tools/build_deep_orbit_models.py` and
 
 ## Verification
 
-To reproduce PR validation on macOS, run the following commands.
+On Linux x86_64 with Python 3.10+ and curl, install the checksum-verified
+headless editor and run the same checks as the Linux PR job:
+
+```sh
+ci_dir=$(mktemp -d)
+python3 tools/install_godot.py --version 4.8 --destination "$ci_dir/editor" --cache "$ci_dir/downloads"
+export GODOT_BIN="$ci_dir/editor/godot"
+python3 -m unittest discover -s tests
+python3 tools/check_gameplay.py
+```
+
+On macOS, run the following to include the separate export and startup job.
 The installer selects the native macOS editor (arm64 or x86_64), verifies both
 archives against the official SHA-512 checksums, and installs only the universal
 macOS template in `~/Library/Application Support/Godot/export_templates/4.8.stable/`.
