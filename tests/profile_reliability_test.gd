@@ -52,6 +52,26 @@ func _run() -> void:
 	profile.path = path
 	profile.load_profile()
 	_check(profile.best == 0 and profile.runs == 0 and profile.scrap == 0, "Malformed numeric values use defaults")
+	var truncated := "[workshop]\nscrap=123\nowned=["
+	var fixture := FileAccess.open(path, FileAccess.WRITE)
+	fixture.store_string(truncated)
+	fixture.close()
+	profile = FlightProfile.new()
+	profile.path = path
+	# ConfigFile logs the intentional syntax error as an engine error.
+	var printing := Engine.print_error_messages
+	Engine.print_error_messages = false
+	profile.load_profile()
+	Engine.print_error_messages = printing
+	profile.scrap = 17
+	profile.save()
+	profile.scrap = 29
+	profile.save()
+	var backup := path + ".bak"
+	_check(FileAccess.file_exists(backup) and FileAccess.get_file_as_bytes(backup) == truncated.to_utf8_buffer(), "Two saves preserve the original truncated bytes")
+	var recovered := ConfigFile.new()
+	_check(recovered.load(path) == OK and recovered.get_value("workshop", "scrap", 0) == 29, "The replacement profile reloads with the latest balance")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(backup))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	print("PROFILE AUDIT: %d failures" % failures)
 	quit(0 if failures == 0 else 1)

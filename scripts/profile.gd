@@ -48,6 +48,7 @@ var last_scrap := 0
 ## The rank's share of last_scrap, after multipliers.
 var last_rank_scrap := 0
 var preview := false
+var _needs_backup := false
 
 func enable_preview() -> void:
 	preview = true
@@ -59,7 +60,9 @@ func load_profile() -> void:
 	if preview:
 		return
 	var file := ConfigFile.new()
-	if file.load(path) != OK:
+	var error := file.load(path)
+	_needs_backup = error != OK and error != ERR_FILE_NOT_FOUND
+	if error != OK:
 		return
 	best = maxi(0, _saved_count(file.get_value("mission", "best", 0)))
 	victories = maxi(0, _saved_count(file.get_value("mission", "victories", 0)))
@@ -220,6 +223,20 @@ func save() -> void:
 	file.set_value("mission", "contract_wins", contract_wins)
 	file.set_value("workshop", "scrap", scrap)
 	file.set_value("workshop", "owned", owned)
-	var error := file.save(path)
+	var target := ProjectSettings.globalize_path(path)
+	if _needs_backup:
+		var backup := target + ".bak"
+		var index := 1
+		while FileAccess.file_exists(backup):
+			backup = target + ".bak.%d" % index
+			index += 1
+		if DirAccess.copy_absolute(target, backup) != OK:
+			push_warning("Could not back up the unreadable profile. Original left untouched.")
+			return
+		_needs_backup = false
+	var temporary := target + ".tmp"
+	var error := file.save(temporary)
+	if error == OK:
+		error = DirAccess.rename_absolute(temporary, target)
 	if error != OK:
 		push_warning("Could not save the flight profile: %s" % error_string(error))
