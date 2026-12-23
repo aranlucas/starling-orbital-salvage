@@ -6,7 +6,7 @@ Scrap. Survey is a familiar three-sector, 2–4 minute expedition. Deep Orbit ad
 four sectors, solid refinery spires, a gravity well, and the Leviathan ore hauler.
 
 [Phase 1 design and roadmap](docs/superpowers/specs/2026-10-31-starling-deep-orbit-design.md)
-cover the expansion and the planned contracts, daily expeditions, station crew,
+cover the expansion and plans for station crew,
 controller support, and endless descent.
 
 Download the standalone macOS app from [GitHub Releases](https://github.com/aranlucas/starling-orbital-salvage/releases).
@@ -54,6 +54,7 @@ needs that port forwarded to the host. Co-op never pauses.
 | H | Return to The Roost from a result screen |
 | L / B / T | Hub Launch / Workshop / Records section |
 | Q | Switch unlocked route in the hub |
+| Y | Toggle Daily in Launch |
 | F / left / right | Cycle unlocked ship frame in the hub |
 | Up / down, then Space | Select and buy a Workshop item |
 | M | Toggle sound; saved |
@@ -65,6 +66,14 @@ Switching away automatically pauses a running expedition. Reduced motion removes
 camera lag, FOV kicks/shake and shield flicker, reduces particles, and uses fading waves.
 Deep Orbit captures the mouse during active flight and releases it on pause, focus
 loss, upgrade docks, results and the Roost. Arrow steering supports keyboard-only play.
+
+## Daily expeditions
+
+In Launch, press **Y** or click **Daily**, then launch as usual. The host chooses
+in co-op. Each launch uses the current UTC date. With the same route, crew,
+unlocks and contracts you get the same opening layout and first upgrade draft.
+Timing and choices can change later spawns and offers. Retries are unlimited
+and pay normal Scrap. Toggle Daily off to return to random launches.
 
 ## Routes and hazards
 

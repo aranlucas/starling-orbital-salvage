@@ -526,6 +526,21 @@ func _test_meta() -> void:
 	_check(survey_haul.score == 7 * 50 and deep_haul.score == 7 * 200, "Deep Orbit pays the haul multiplier while Survey keeps a flat 50 per core (survey %d, deep %d)" % [survey_haul.score, deep_haul.score])
 
 
+func _daily_setup(date: String) -> Dictionary:
+	game.start_mission(date)
+	var positions := []
+	if game.run.route == "deep":
+		for actor in game.flight.actors.get_children():
+			if actor is FlightCore:
+				positions.append(actor.position)
+	else:
+		for core in _cores():
+			positions.append(core.position)
+	var offers: Array = game.run.upgrade_offers()
+	game.return_to_roost()
+	return {"cores": positions, "draft": offers}
+
+
 func _test_expansion() -> void:
 	if DisplayServer.get_name() != "headless":
 		root.size = Vector2i(1280, 800)
@@ -558,6 +573,16 @@ func _test_expansion() -> void:
 	await _key(KEY_T)
 	_check(game.hud.screens.hub_section == "records" and game.profile.route_records.has("survey"), "Records section exposes the saved per-route flight log")
 	await _key(KEY_L)
+	await _key(KEY_Y)
+	for route in ["survey", "deep"]:
+		game.profile.selected_route = route
+		var first := _daily_setup("2026-12-31")
+		var tomorrow := _daily_setup("2027-01-01")
+		var replay := _daily_setup("2026-12-31")
+		_check(first.cores != tomorrow.cores, "%s daily core layout changes at the UTC date boundary" % route)
+		_check(first.cores == replay.cores, "%s daily restores the opening core positions after another launch" % route)
+		_check(first.draft.size() == 3 and first.draft == replay.draft, "%s daily repeats the three-card draft" % route)
+	await _key(KEY_Y)
 	# Contracts: 1 / 2 / 3 or the mouse in Launch; an unlicensed one opens its license.
 	game.profile.selected_route = "deep"
 	game.profile.purchase("storm")

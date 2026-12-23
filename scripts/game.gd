@@ -28,7 +28,8 @@ var arena: Node2D
 var effects: FlightEffects
 var hud: CanvasLayer
 var sound: Node
-var rng := RandomNumberGenerator.new()
+var standard_rng := RandomNumberGenerator.new()
+var rng := standard_rng
 var visual_rng := RandomNumberGenerator.new()
 var first_pickup := true
 var auto_pause := true
@@ -183,10 +184,15 @@ func _spawn_debris() -> void:
 	world.add_child(debris)
 
 
-func start_mission() -> void:
+func start_mission(utc_date: String = Time.get_date_string_from_system(true)) -> void:
 	if session.is_client():
 		return
 	session.prune()
+	rng = standard_rng
+	if hud.screens.daily:
+		# Keep ordinary launches independent of the daily stream.
+		rng = RandomNumberGenerator.new()
+		rng.seed = utc_date.hash()
 	run = Expedition.new()
 	run.configure(profile, rng.randi(), session.active())
 	carried_hull = ShipBuild.maximum_hull(run.upgrades, run.frame, run.plating)
@@ -514,7 +520,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		KEY_H:
 			if state in ["won", "lost"]:
 				return_to_roost()
-		KEY_L, KEY_B, KEY_T, KEY_C, KEY_Q, KEY_F, KEY_SPACE, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT:
+		KEY_L, KEY_B, KEY_T, KEY_C, KEY_Y, KEY_Q, KEY_F, KEY_SPACE, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT:
 			if state == "menu":
 				hud.screens.hub_key(key, profile)
 		KEY_1, KEY_2, KEY_3:
