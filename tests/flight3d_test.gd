@@ -188,6 +188,7 @@ func _run() -> void:
 	pilot.external_force = Vector3.ZERO
 	await _dock()
 	await _advance()
+	_test_model_draws()
 	await _test_boss()
 	await _collect()
 	await _dock()
@@ -349,6 +350,19 @@ func _test_well() -> void:
 	_check(lane.firing > 0 and pilot.health == health - 1, "Meteor warning becomes a damaging physics-overlap lane (firing %.2fs, hull %d → %d)" % [lane.firing, health, pilot.health])
 	pilot.invulnerability = 999
 	lane.set_physics_process(false)
+## Every surface is a draw call, repeated for shadows. Unmerged, the Leviathan alone has 464.
+func _test_model_draws() -> void:
+	var heavy: Array[String] = []
+	for file in ResourceLoader.list_directory("res://assets/models"):
+		if file.ends_with(".glb"):
+			var model := (load("res://assets/models/" + file) as PackedScene).instantiate()
+			var surfaces := 0
+			for node in [model] + model.find_children("*", "MeshInstance3D", true, false):
+				surfaces += node.mesh.get_surface_count() if node is MeshInstance3D else 0
+			if surfaces > 30:
+				heavy.append("%s %d" % [file, surfaces])
+			model.free()
+	_check(heavy.is_empty(), "Every imported model draws in at most 30 surfaces (over: %s)" % [heavy])
 func _test_boss() -> void:
 	var boss := flight.boss
 	_check(boss != null and flight.cores().size() == 6 and flight.cores().all(func(core: FlightCore) -> bool: return core.position.distance_to(boss.position) >= 60), "Leviathan starts with six loose cores clear of its initial patrol position")
