@@ -60,6 +60,10 @@ transparent Cycles renders, and `art/deep_orbit_sky.png` is a 4096 × 2048 equir
 | `wreck_fragments.glb` | Six centered pieces of torn hull, truss, container and machinery | Free-flight debris | `Fragment_0` … `Fragment_5` |
 | `ring_arc.glb` | Broken 60-degree orbital segment with habitat lights, solar fins and exposed girders | Distant sector dressing | — |
 
+On import, `models/merge_model.gd` merges each model into one surface per material so
+it draws in few calls. Only the nodes named in its `PARTS` stay separate: add a name
+there before the game looks it up, and set a new model's `import_script/path` to it.
+
 Rebuild the library, exports, sky, thumbnails, and lineup with:
 
 ```sh
