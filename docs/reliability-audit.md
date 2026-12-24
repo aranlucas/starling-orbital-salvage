@@ -14,7 +14,7 @@ balance, both routes, existing tests and structural decisions.
   separate path. No network, accounts, tenant boundary or external credentials.
 - Presentation: HUD/screens, 2D-to-3D presenter, scanner, optional model fallback,
   audio and effects; pause disables world processing and releases mouse capture.
-- Tooling: Python Godot installer/check runner/macOS exporter and optional Blender
+- Tooling: Node Godot installer/check runner/macOS exporter and optional Blender
   asset authors; PR gameplay CI and tag/manual release CI. No JS/TS or package
   manifests: tester-army/e2e web/mobile engines have no applicable target here.
   Keep the native Godot input/physics/persistence journeys rather than invent a UI.

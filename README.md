@@ -295,15 +295,15 @@ The optional `tools/build_models.py`, `tools/build_deep_orbit_models.py` and
 
 ## Verification
 
-On Linux x86_64 with Python 3.10+ and curl, install the checksum-verified
+On Linux x86_64 with Node 20+ and curl, install the checksum-verified
 headless editor and run the same checks as the Linux PR job:
 
 ```sh
 ci_dir=$(mktemp -d)
-python3 tools/install_godot.py --version 4.8 --destination "$ci_dir/editor" --cache "$ci_dir/downloads"
+node tools/install_godot.mjs --version 4.8 --destination "$ci_dir/editor" --cache "$ci_dir/downloads"
 export GODOT_BIN="$ci_dir/editor/godot"
-python3 -m unittest discover -s tests
-python3 tools/check_gameplay.py
+node --test tests/*.test.mjs
+node tools/check_gameplay.mjs
 ```
 
 On macOS, run the following to include the separate export and startup job.
@@ -316,16 +316,16 @@ the packaged app and launches it.
 
 ```sh
 ci_dir=$(mktemp -d)
-python3 tools/install_godot.py --version 4.8 --destination "$ci_dir/editor" --cache "$HOME/Library/Caches/starling-godot"
+node tools/install_godot.mjs --version 4.8 --destination "$ci_dir/editor" --cache "$HOME/Library/Caches/starling-godot"
 export GODOT_BIN="$ci_dir/editor/Godot.app/Contents/MacOS/Godot"
-python3 -m unittest discover -s tests
-python3 tools/check_gameplay.py
-python3 tools/build_macos_release.py v0.2.0-audit --output "$ci_dir/release"
+node --test tests/*.test.mjs
+node tools/check_gameplay.mjs
+node tools/build_macos_release.mjs v0.2.0-audit --output "$ci_dir/release"
 (cd "$ci_dir/release" && shasum -a 256 -c SHA256SUMS.txt)
 ```
 
 To separately reproduce the historical profile bug in a full clone, run
-`python3 tools/prove_profile_regression.py "$ci_dir"`.
+`node tools/prove_profile_regression.mjs "$ci_dir"`.
 
 For individual suites with an installed editor:
 
@@ -377,7 +377,7 @@ To build locally with matching editor and export templates:
 
 ```sh
 GODOT_BIN=/path/to/Godot.app/Contents/MacOS/Godot \
-  python3 tools/build_macos_release.py v0.2.0
+  node tools/build_macos_release.mjs v0.2.0
 ```
 
 Artifacts go to ignored `builds/release/`. The builder versions a temporary project

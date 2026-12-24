@@ -126,7 +126,7 @@ leaderboards, new art or audio files, controller support.
 - Co-op: the host owns every hold and loose core. Spills happen in the host's
   `crew_hit`. Contracts travel in the shared run state, and spilled-core state is
   streamed.
-- `tools/prove_profile_regression.py` runs the current
+- `tools/prove_profile_regression.mjs` runs the current
   `tests/profile_reliability_test.gd` against the historical loader, so new save
   fields are tested in the Survey suite, not in that file.
 - New save keys load with legacy defaults and are normalized at the load boundary.
