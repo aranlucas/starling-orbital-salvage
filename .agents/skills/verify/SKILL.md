@@ -9,12 +9,62 @@ The checks in `AGENTS.md` cover known behaviour. This plays the change. `tools/d
 
 ## Launch
 
+Use macOS and Python 3.10+. Keep the same shell for cleanup. Wait for `launch ready` before Doctor.
+
 ```sh
-EVIDENCE=${VERIFY_EVIDENCE:-$(mktemp -d)}; SCRATCH=$(mktemp -d) && : > "$SCRATCH/.verify-run" || SCRATCH=
+EVIDENCE=${VERIFY_EVIDENCE:-$(mktemp -d)}
 PORT=${VERIFY_PORT:-6918}; CREW_PORT=${VERIFY_CREW_PORT:-24790}
-mkdir -p "$EVIDENCE" "$SCRATCH/import"
-HOME="$SCRATCH/import" godot --headless --path . --import > "$EVIDENCE/import.log" 2>&1; echo "import $?"
-git status --porcelain > "$EVIDENCE/tree.txt"
+NC= STARTED_NC= RUN= HOST= GUEST=
+stamp() {
+  [[ -d $SCRATCH && -d $EVIDENCE && -f $SCRATCH/.verify-run && ! -L $SCRATCH/.verify-run ]] &&
+    stat -f '%d:%i:%N' "$SCRATCH" "$SCRATCH/.verify-run" "$EVIDENCE" "$PWD" &&
+    printf '%s\n' "$$:$PORT:$CREW_PORT"
+}
+gone() {
+  python3 - "$@" <<'PYTHON'
+import os, sys
+for pid in filter(None, sys.argv[1:]):
+    try:
+        os.kill(int(pid), 0)  # Existence check only.
+    except ProcessLookupError:
+        continue
+    sys.exit(1)
+PYTHON
+}
+ports_free() {
+  python3 - "$CREW_PORT" "$@" <<'PYTHON'
+import socket, sys
+with socket.socket(type=socket.SOCK_DGRAM) as udp:
+    udp.bind(("0.0.0.0", int(sys.argv[1])))
+for value in sys.argv[1:]:
+    with socket.socket() as tcp:
+        tcp.bind(("0.0.0.0", int(value)))
+PYTHON
+}
+same_run() {
+  local row cwd
+  [[ -n $RUN && $NC == "$STARTED_NC" && $(stamp) == "$RUN" ]] &&
+    row=$(ps -p "$$" -o pid=) && [[ ${row// /} == "$$" ]] &&
+    cwd=$(lsof -a -p "$$" -d cwd -Fpn) && [[ $cwd == "p$$"$'\nfcwd\nn'"$(pwd -P)" ]]
+}
+our_listener() {
+  local row cwd listener parent cmd
+  [[ -n $NC ]] &&
+    row=$(ps -ww -p "$NC" -o ppid=,command=) &&
+    read -r parent cmd <<< "$row" && [[ $parent == "$$" && $cmd == "nc -dlk 127.0.0.1 $PORT" ]] &&
+    cwd=$(lsof -a -p "$NC" -d cwd -Fpn) && [[ $cwd == "p$NC"$'\nfcwd\nn'"$SCRATCH" ]] &&
+    listener=$(lsof -nP -a -p "$NC" -iTCP:"$PORT" -sTCP:LISTEN -t) && [[ $listener == "$NC" ]]
+}
+launch() {
+  mkdir -p "${EVIDENCE:?}" && EVIDENCE=$(cd "$EVIDENCE" && pwd -P) &&
+    SCRATCH=$(mktemp -d) && SCRATCH=$(cd "${SCRATCH:?}" && pwd -P) &&
+    mkdir "$SCRATCH/import" && touch "$SCRATCH/.verify-run" && RUN=$(stamp) &&
+    git status --porcelain > "$EVIDENCE/tree.txt" &&
+    HOME="$SCRATCH/import" godot --headless --path . --import > "$EVIDENCE/import.log" 2>&1 || return 1
+  (cd "$SCRATCH" && exec nc -dlk 127.0.0.1 "$PORT") > /dev/null & NC=$! STARTED_NC=$!
+  for i in {1..50}; do gone "$NC" && return 1; same_run && our_listener && return 0; sleep 0.2; done
+  return 1
+}
 run() {
   local out code
   printf '$ %s\n' "$*" >> "$EVIDENCE/$1.log"
@@ -25,8 +75,7 @@ run() {
 play() { local MODE=(--headless); run "$@"; }
 look() { local MODE=(--embedded --remote-debug "tcp://127.0.0.1:$PORT" --wid 1 --editor-pid $$ --audio-driver Dummy); run "$@"; }
 STATE='=[state,run.route,run.cargo,run.banked,run.score,pilot.health,ceili(time_left)]'
-nc -dlk 127.0.0.1 "$PORT" > /dev/null & NC=$!
-for i in {1..50}; do lsof -nP -a -p $NC -iTCP:"$PORT" -sTCP:LISTEN > /dev/null && break; sleep 0.2; done
+launch && echo "launch ready"
 ```
 
 - `play PILOT STEP...` runs headless. `look` takes the same arguments and also draws.
@@ -40,12 +89,11 @@ for i in {1..50}; do lsof -nP -a -p $NC -iTCP:"$PORT" -sTCP:LISTEN > /dev/null &
 
 ```sh
 godot --version; git rev-parse HEAD; grep -c ERROR "$EVIDENCE/import.log"
-[[ "$(lsof -nP -t -iTCP:"$PORT" -sTCP:LISTEN)" == "$NC" ]] && echo "port ours"
-lsof -nP -iUDP:"$CREW_PORT" || echo "crew port free"
+same_run && our_listener && echo "port ours" && ports_free && echo "crew port free" &&
 play doctor "$STATE" M:1 && find "$SCRATCH/doctor" -name starling.cfg
 ```
 
-Go on only if you see `4.8.stable`, your commit, `0` errors, `port ours`, `crew port free`, the state `["menu", "survey", 0, 0, 0, 3, 65]`, and a `starling.cfg` inside the scratch folder. If a port is taken, run `kill $NC`, set the other port and launch again.
+Go on only if you see `4.8.stable`, your commit, `0` errors, `port ours`, `crew port free`, the state `["menu", "survey", 0, 0, 0, 3, 65]`, and a `starling.cfg` inside the scratch folder. If Launch or Doctor fails, use Clean up before retrying with different ports.
 
 ## Drive
 
@@ -65,12 +113,22 @@ Then follow the files in [features](features/README.md) that your change touches
 
 ## Clean up
 
+Use the Launch shell, even after an interruption. Let any crew finish first. If a check fails, keep the run variables intact and retry after resolving the failure.
+
 ```sh
-kill $NC; wait $NC 2>/dev/null
-[ -f "${SCRATCH:?}/.verify-run" ] && rm -rf "$SCRATCH"
-git status --porcelain | diff "$EVIDENCE/tree.txt" - && echo "tree unchanged"
-lsof -nP -iTCP:"$PORT" -sTCP:LISTEN || lsof -nP -iUDP:"$CREW_PORT" || echo "ports free"
-ls "$EVIDENCE" && echo "evidence: $EVIDENCE"
+clean_starling() {
+  local before after
+  same_run && gone "$HOST" "$GUEST" || return 1
+  if ! gone "$NC"; then
+    our_listener && kill "$NC" || return 1
+    wait "$NC" 2>/dev/null
+  fi
+  gone "$NC" && ports_free "$PORT" && echo "ports free" &&
+    before=$(cat "$EVIDENCE/tree.txt") && after=$(git status --porcelain) && [[ $before == "$after" ]] &&
+    echo "tree unchanged" && same_run && rm -rf "${SCRATCH:?}" &&
+    ls "$EVIDENCE" && echo "evidence: $EVIDENCE"
+}
+clean_starling
 ```
 
 ## Report
