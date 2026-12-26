@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.1](https://github.com/aranlucas/starling-orbital-salvage/compare/v0.2.0...v0.2.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* track the Godot uid of the scene driver ([#23](https://github.com/aranlucas/starling-orbital-salvage/issues/23)) ([7cb60ea](https://github.com/aranlucas/starling-orbital-salvage/commit/7cb60ea5108eccbe3f515eb46f0957b10ca66068))
+
+
+### Performance Improvements
+
+* merge model meshes on import to cut draw calls ([#27](https://github.com/aranlucas/starling-orbital-salvage/issues/27)) ([41804f0](https://github.com/aranlucas/starling-orbital-salvage/commit/41804f0ccebc384df2d3ca22e8007e8a170b8648))
+
 ## [0.2.0](https://github.com/aranlucas/starling-orbital-salvage/compare/v0.1.0...v0.2.0) (2026-12-24)
 
 
