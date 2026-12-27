@@ -5,6 +5,8 @@ cores, bank them at the safe dock, and rebuild your home station with persistent
 Survey is a three-sector, 2–4 minute expedition. Deep Orbit adds four 3D sectors and
 co-op for 2–4 ships.
 
+![An orange salvage tug tows a cargo pod through debris above a blue planet.](docs/cover.jpg)
+
 ## Play
 
 Download the macOS app from [GitHub Releases](https://github.com/aranlucas/starling-orbital-salvage/releases),
