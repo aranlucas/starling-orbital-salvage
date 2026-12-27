@@ -38,18 +38,18 @@ Saves live in `user://starling.cfg`.
 
 ## Test and build
 
-Needs Python 3.10+ and the Godot 4.8 editor on `PATH` or in `GODOT_BIN`. This installs a
+Needs Node.js 24+ and the Godot 4.8 editor on `PATH` or in `GODOT_BIN`. This installs a
 checksum-verified editor on Linux x86_64 or macOS:
 
 ```sh
 ci_dir=$(mktemp -d)
-python3 tools/install_godot.py --version 4.8 --destination "$ci_dir/editor" --cache "$ci_dir/downloads"
+node tools/install_godot.mjs --version 4.8 --destination "$ci_dir/editor" --cache "$ci_dir/downloads"
 export GODOT_BIN="$ci_dir/editor/godot"   # macOS: $ci_dir/editor/Godot.app/Contents/MacOS/Godot
-python3 -m unittest discover -s tests
-python3 tools/check_gameplay.py
+node --test tests/*.test.mjs
+node tools/check_gameplay.mjs
 ```
 
-On macOS, `python3 tools/build_macos_release.py v0.2.0` builds and verifies the app in
+On macOS, `node tools/build_macos_release.mjs v0.2.0` builds and verifies the app in
 `builds/release/`.
 
 Blender is only needed to rebuild the art; see the [art notes](assets/ART_NOTES.md).
