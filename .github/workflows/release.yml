@@ -75,20 +75,20 @@ jobs:
 
       - name: Install official Godot editor and macOS export template
         run: |
-          python3 tools/install_godot.py \
+          node tools/install_godot.mjs \
             --version "$GODOT_VERSION" \
             --destination "$RUNNER_TEMP/godot" \
             --cache "$RUNNER_TEMP/godot-downloads"
 
       - name: Import project and run gameplay integration checks
         timeout-minutes: 3
-        run: python3 tools/check_gameplay.py
+        run: node tools/check_gameplay.mjs
 
       - name: Export, package, and verify standalone app
         timeout-minutes: 10
         env:
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
-        run: python3 tools/build_macos_release.py "$RELEASE_TAG"
+        run: node tools/build_macos_release.mjs "$RELEASE_TAG"
 
       - name: Preserve verified release assets
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
