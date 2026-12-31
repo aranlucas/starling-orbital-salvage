@@ -17,7 +17,6 @@ var scanner: FlightScanner
 var dressing: FlightDressing
 var dock: Area3D
 var dock_field: ShaderMaterial
-var pulse_ring: MeshInstance3D
 var pulse_rings: Array[MeshInstance3D] = []
 var pulse_origin := Vector3.ZERO
 var pulse_left := 0.0
@@ -91,7 +90,6 @@ func build() -> void:
 		ring.visible = false
 		ring.material_override.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		pulse_rings.append(ring)
-	pulse_ring = pulse_rings[0]
 	for ship in pilots:
 		for i in int(game.run.upgrades.wing):
 			var wing := FlightWing.new()
