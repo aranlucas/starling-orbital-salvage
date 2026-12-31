@@ -2,6 +2,7 @@ name: Gameplay
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
 
@@ -17,6 +18,7 @@ env:
 
 jobs:
   gameplay:
+    if: ${{ github.event.pull_request.draft != true }}
     name: Survey and Deep Orbit integration
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -55,6 +57,7 @@ jobs:
           node tools/check_gameplay.mjs --project "$RUNNER_TEMP/starling-baseline"
 
   export:
+    if: ${{ github.event.pull_request.draft != true }}
     name: Universal macOS export and startup
     runs-on: macos-15
     timeout-minutes: 15
