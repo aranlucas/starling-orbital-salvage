@@ -79,13 +79,12 @@ func load_profile() -> void:
 	for id in saved_owned:
 		if id is String and ITEMS.has(id) and not id in owned:
 			owned.append(id)
-	# Every legacy victory was on Survey; honor the free Charts unlock too.
-	if victories > 0 and not owns("charts"):
-		owned.append("charts")
 	var saved_routes: Variant = file.get_value("mission", "routes", {})
 	route_records = {}
+	# A new pilot's first run can be a crew's Deep Orbit: that save has no Survey record to infer.
+	var only_deep: bool = saved_routes is Dictionary and saved_routes.has("deep") and not saved_routes.has("survey")
 	for route in ["survey", "deep"]:
-		var fallback := {"best": best, "rank": "—", "runs": runs, "victories": victories} if route == "survey" else {"best": 0, "rank": "—", "runs": 0, "victories": 0}
+		var fallback := {"best": best, "rank": "—", "runs": runs, "victories": victories} if route == "survey" and not only_deep else {"best": 0, "rank": "—", "runs": 0, "victories": 0}
 		var record: Variant = saved_routes.get(route, {}) if saved_routes is Dictionary else {}
 		if not record is Dictionary:
 			record = {}
@@ -97,6 +96,9 @@ func load_profile() -> void:
 			"runs": maxi(wins, _saved_count(record.get("runs", fallback.runs), fallback.runs)),
 			"victories": wins,
 		}
+	# Every legacy victory was on Survey; honor the free Charts unlock too.
+	if route_records.survey.victories > 0 and not owns("charts"):
+		owned.append("charts")
 	selected_route = str(file.get_value("settings", "route", "survey"))
 	selected_frame = str(file.get_value("settings", "frame", "starling"))
 	if selected_route != "deep" or not owns("charts"):

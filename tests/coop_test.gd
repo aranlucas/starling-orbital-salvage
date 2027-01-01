@@ -203,6 +203,8 @@ func _run() -> void:
 	host.start_mission()
 	_check(host.session.roster.size() == 1 and host.flight.pilots.size() == 1, "The next expedition drops the departed crewmate's seat")
 	host.session.leave()
+	await _mixed_crew()
+	await _solo_during_call()
 
 	for game in [host, guest]:
 		var path: String = game.profile.path
@@ -211,6 +213,80 @@ func _run() -> void:
 	await process_frame
 	print("STARLING CO-OP TEST: %d/%d checks passed" % [checks - failures, checks])
 	quit(1 if failures else 0)
+
+
+## Each pilot picks a frame after the crew forms, and every ship keeps its own hull.
+func _mixed_crew() -> void:
+	for game in [host, guest]:
+		game.profile.selected_frame = "starling"
+		game.profile.owned.erase("rig")
+	host.session.host(port + 1)
+	guest.session.join("127.0.0.1", port + 1)
+	await _until(func() -> bool: return guest.session.active())
+	host.hud.screens.hub_key(KEY_F, host.profile)
+	guest.hud.screens.hub_key(KEY_LEFT, guest.profile)
+	await _steps(30)
+	host.start_mission()
+	await _until(func() -> bool: return guest.state == "running")
+	var frames := func(game: Node2D) -> Array: return game.flight.pilots.map(func(ship: FlightPilot) -> String: return ship.frame)
+	_check(frames.call(host) == ["kestrel", "albatross"] and frames.call(guest) == ["kestrel", "albatross"], "Frames picked in the hub after joining are the ones the crew flies")
+	_freeze_host()
+	var mate: FlightPilot = guest.flight.pilot
+	_check(mate.health == 5 and host.flight.pilots[1].health == 5 and host.flight.pilot.health == 3, "The host starts each ship with its own frame's hull")
+	for i in 3:
+		mate.invulnerability = 0
+		mate.hit()
+	mate.invulnerability = 999
+	host.flight.pilot.invulnerability = 999
+	await _until(func() -> bool: return host.flight.pilots[1].health < 3)
+	_check(mate.active and host.flight.pilots[1].active and host.flight.pilots[1].health == 2, "A heavy guest survives three hits beside a lighter host")
+	host.run.banked = host.run.quota()
+	host._complete_sector()
+	await _until(func() -> bool: return guest.state == "upgrade")
+	host.choose_upgrade(host.run.upgrade_offers().filter(func(id: String) -> bool: return id != "hull")[0])
+	await _until(func() -> bool: return guest.state == "running")
+	_check(guest.flight.pilot.health == 3 and host.flight.pilots[1].health == 3 and host.flight.pilot.health == 3, "Each ship carries its own damage and repair into the next sector")
+	guest.session.leave()
+	await _until(func() -> bool: return host.session.roster[1].gone)
+	# Two more crewmates who also dropped out fill the four seats.
+	for peer in [901, 902]:
+		var entry: Dictionary = host.session.roster[1].duplicate()
+		entry.peer = peer
+		host.session.roster.append(entry)
+	host._finish(false, "test")
+	guest.session.join("127.0.0.1", port + 1)
+	await _until(func() -> bool: return guest.session.active() or not guest.session.status.begins_with("Calling"))
+	_check(guest.session.is_client() and host.session.roster.size() == 2, "A dropped crewmate can rejoin after the run; empty seats do not fill the crew")
+	_check(host.hud.screens.description.text.begins_with("test"), "A crew change keeps the reason on the results screen")
+	guest.session.leave()
+	host.session.leave()
+
+
+## Launching alone hangs up an unanswered call, so it cannot take over the solo run.
+func _solo_during_call() -> void:
+	host.session.host(port + 2)
+	guest.session.join("127.0.0.1", port + 2)
+	guest.start_mission()
+	await _until(func() -> bool: return guest.session.active())
+	guest.time_left = 0
+	await _steps(3)
+	_check(not guest.session.active() and guest.state == "lost", "A solo launch during a call stays solo and its clock can still end the run")
+	guest.return_to_roost()
+	host.session.leave()
+	# Enter in the address field places the call; it must not also launch alone.
+	guest.hud.screens.hub_key(KEY_C, guest.profile)
+	var address: LineEdit = guest.hud.screens.hub_root.find_children("*", "LineEdit", true, false)[0]
+	address.text = "127.0.0.1"
+	address.grab_focus()
+	address.edit()
+	var enter := InputEventKey.new()
+	enter.keycode = KEY_ENTER
+	enter.physical_keycode = KEY_ENTER
+	enter.pressed = true
+	guest.get_viewport().push_input(enter)
+	await _steps(2)
+	_check(guest.state == "menu" and guest.session.status.begins_with("Calling"), "Enter in the address field calls the host without launching alone")
+	guest.session.leave()
 
 
 func _machine(label: String) -> Node2D:

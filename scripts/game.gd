@@ -18,6 +18,7 @@ var profile := FlightProfile.new()
 var time_left := 65.0
 var dock_progress := 0.0
 var carried_hull := 3
+var end_reason := "" # Why the last expedition ended; the results screen can redraw.
 var elapsed := 0.0
 var shake := 0.0
 var stage: Node2D
@@ -69,7 +70,9 @@ func _ready() -> void:
 	presenter.overlay.effects = effects
 	hud = HudScript.new()
 	add_child(hud)
-	hud.screens.hub_changed.connect(_show_screen)
+	hud.screens.hub_changed.connect(func() -> void:
+		session.refit()
+		_show_screen())
 	hud.screens.purchased.connect(func() -> void: sound.play("purchase"))
 	hud.screens.roost_pressed.connect(return_to_roost)
 	hud.screens.primary_pressed.connect(_primary_action)
@@ -187,6 +190,7 @@ func _spawn_debris() -> void:
 func start_mission(utc_date: String = Time.get_date_string_from_system(true)) -> void:
 	if session.is_client():
 		return
+	session.hang_up()
 	session.prune()
 	rng = standard_rng
 	if hud.screens.daily:
@@ -309,15 +313,18 @@ func crew_offers(offers: Array) -> void:
 
 
 func _repair_for_jump(id: String) -> void:
-	carried_hull = mini(carried_hull + 1 + (1 if id == "hull" else 0), ShipBuild.maximum_hull(run.upgrades, run.frame, run.plating))
+	var repair := 2 if id == "hull" else 1
+	if is_instance_valid(flight):
+		flight.repair_crew(repair)
+	carried_hull = mini(carried_hull + repair, ShipBuild.maximum_hull(run.upgrades, run.frame, run.plating))
 
 
 # A crewmate follows the host's expedition; its hull and frame stay its own.
 func join_sector(run_state: Dictionary, seconds: float, jump: String) -> void:
 	run = Expedition.new()
 	run.load_shared(run_state)
-	run.frame = profile.selected_frame
-	run.plating = profile.owns("plating")
+	run.frame = session.roster[session.seat].frame
+	run.plating = session.roster[session.seat].plating
 	if run.sector_index == 0:
 		carried_hull = ShipBuild.maximum_hull(run.upgrades, run.frame, run.plating)
 		first_pickup = true
@@ -430,7 +437,8 @@ func _finish(won: bool, reason: String = "") -> void:
 	if won:
 		effects.burst(BEACON, Color("78f5dd"), 80)
 	sound.play("win" if won else "lose")
-	hud.screens.present(state, run, profile, reason)
+	end_reason = reason
+	_show_screen()
 	session.send_finished(won, reason)
 
 
@@ -444,7 +452,7 @@ func _set_active(enabled: bool) -> void:
 
 
 func _show_screen() -> void:
-	hud.screens.present(state, run, profile)
+	hud.screens.present(state, run, profile, end_reason)
 	_update_view()
 
 

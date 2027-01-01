@@ -67,6 +67,26 @@ func leave() -> void:
 		game.return_to_roost()
 
 
+## Drops a call nobody has answered yet, so it cannot interrupt a solo run.
+func hang_up() -> void:
+	if not active() and multiplayer.multiplayer_peer is ENetMultiplayerPeer:
+		_close("")
+
+
+## The hub changed: fly the frame and plating this player has now.
+func refit() -> void:
+	if not active():
+		return
+	var entry := _entry(multiplayer.get_unique_id(), game.profile.selected_frame, game.profile.owns("plating"))
+	if roster[seat].frame == entry.frame and roster[seat].plating == entry.plating:
+		return
+	if is_host():
+		roster[seat] = entry
+		_publish()
+	else:
+		_hello.rpc_id(1, entry.frame, entry.plating)
+
+
 func prune() -> void:
 	if not is_host():
 		return
@@ -151,9 +171,20 @@ func _on_peer_gone(peer: int) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _hello(frame: String, plating: bool) -> void:
 	var peer := multiplayer.get_remote_sender_id()
-	if not is_host() or _seat_of(peer) >= 0:
+	if not is_host():
 		return
-	if not game.state in ["menu", "won", "lost"] or roster.size() >= MAX_CREW:
+	var grounded: bool = game.state in ["menu", "won", "lost"]
+	var index := _seat_of(peer)
+	if index >= 0:
+		# Already aboard: a new frame or plating, which only changes between runs.
+		if grounded and index > 0:
+			roster[index] = _entry(peer, frame, plating)
+			_publish()
+		return
+	if grounded:
+		# Seats lost during the last run are free again.
+		roster = roster.filter(func(entry: Dictionary) -> bool: return not entry.gone)
+	if not grounded or roster.size() >= MAX_CREW:
 		_refused.rpc_id(peer, "That crew is already flying" if roster.size() < MAX_CREW else "That crew is full")
 		return
 	roster.append(_entry(peer, frame, plating))

@@ -306,7 +306,8 @@ func _build_crew() -> void:
 			style.content_margin_left = 14
 			address.add_theme_stylebox_override(style_name, style)
 		address.text_changed.connect(func(text: String) -> void: join_address = text)
-		address.text_submitted.connect(func(text: String) -> void: join_pressed.emit(text))
+		# Deferred: joining rebuilds the hub, and a field freed while handling Enter lets that key launch a solo run.
+		address.text_submitted.connect(func(text: String) -> void: join_pressed.emit(text), CONNECT_DEFERRED)
 		hub_root.add_child(address)
 		var join := UI.button(hub_root, "JOIN   →", Rect2(434, 316, 150, 42))
 		join.pressed.connect(func() -> void: join_pressed.emit(join_address))
