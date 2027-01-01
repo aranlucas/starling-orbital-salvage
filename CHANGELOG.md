@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.2](https://github.com/aranlucas/starling-orbital-salvage/compare/v0.2.1...v0.2.2) (2027-01-01)
+
+
+### Bug Fixes
+
+* keep crew hull, frames, seats and calls in step ([#34](https://github.com/aranlucas/starling-orbital-salvage/issues/34)) ([3e8fb0a](https://github.com/aranlucas/starling-orbital-salvage/commit/3e8fb0aafb68fcd65378af318e81d8492128b76d))
+
 ## [0.2.1](https://github.com/aranlucas/starling-orbital-salvage/compare/v0.2.0...v0.2.1) (2026-12-27)
 
 
