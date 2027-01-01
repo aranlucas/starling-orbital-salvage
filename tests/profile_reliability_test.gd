@@ -43,6 +43,15 @@ func _run() -> void:
 	_check(profile.owned == ["kestrel"], "Ownership filters duplicates, unknown IDs and wrong types")
 	profile.record_run(800, true, "survey", 30, 3, "B")
 	_check(profile.route_records.survey.victories == 1 and profile.route_records.survey.rank == "B", "Partial record supports a later victory")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	profile = FlightProfile.new()
+	profile.path = path
+	profile.record_run(9000, true, "deep", 42, 4, "C")
+	var crewmate := FlightProfile.new()
+	crewmate.path = path
+	crewmate.load_profile()
+	_check(crewmate.victories == 1 and not profile.owns("charts") and not crewmate.owns("charts"), "A co-op Deep Orbit win does not unlock Charts on restart")
+	_check(crewmate.route_records.survey.runs == 0 and crewmate.route_records.survey.best == 0 and crewmate.route_records.deep.best == 9000, "A first flight in Deep Orbit leaves the Survey record empty")
 	var scalar := ConfigFile.new()
 	for key in ["best", "runs", "victories"]:
 		scalar.set_value("mission", key, [])

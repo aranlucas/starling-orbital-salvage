@@ -30,7 +30,12 @@ func _ready() -> void:
 	FlightVisuals.environment(self)
 	actors = Node3D.new()
 	add_child(actors)
+## The other ships keep their own hull between sectors; build() caps each at its maximum.
+func repair_crew(points: int) -> void:
+	for ship in pilots:
+		ship.health += points
 func build() -> void:
+	var hulls: Array = pilots.map(func(ship: FlightPilot) -> int: return ship.health)
 	for actor in actors.get_children():
 		actors.remove_child(actor)
 		actor.queue_free()
@@ -49,7 +54,10 @@ func build() -> void:
 	for seat in crew:
 		var ship := FlightPilot.new()
 		var entry: Dictionary = session.roster[seat] if session.active() else {"frame": game.run.frame, "plating": game.run.plating}
-		ship.configure(game.run.upgrades, game.carried_hull, entry.frame, entry.plating)
+		var hull: int = game.carried_hull
+		if seat != session.seat:
+			hull = hulls[seat] if game.run.sector_index > 0 and seat < hulls.size() else ShipBuild.maximum_hull(game.run.upgrades, entry.frame, entry.plating)
+		ship.configure(game.run.upgrades, hull, entry.frame, entry.plating)
 		ship.pulse_enabled = game.run.pulse_allowed()
 		ship.name = "ship_%d" % seat
 		ship.local_control = seat == session.seat
