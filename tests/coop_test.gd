@@ -273,6 +273,20 @@ func _solo_during_call() -> void:
 	_check(not guest.session.active() and guest.state == "lost", "A solo launch during a call stays solo and its clock can still end the run")
 	guest.return_to_roost()
 	host.session.leave()
+	# Enter in the address field places the call; it must not also launch alone.
+	guest.hud.screens.hub_key(KEY_C, guest.profile)
+	var address: LineEdit = guest.hud.screens.hub_root.find_children("*", "LineEdit", true, false)[0]
+	address.text = "127.0.0.1"
+	address.grab_focus()
+	address.edit()
+	var enter := InputEventKey.new()
+	enter.keycode = KEY_ENTER
+	enter.physical_keycode = KEY_ENTER
+	enter.pressed = true
+	guest.get_viewport().push_input(enter)
+	await _steps(2)
+	_check(guest.state == "menu" and guest.session.status.begins_with("Calling"), "Enter in the address field calls the host without launching alone")
+	guest.session.leave()
 
 
 func _machine(label: String) -> Node2D:
